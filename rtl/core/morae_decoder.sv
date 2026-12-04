@@ -12,6 +12,7 @@ module morae_decoder
 
   output imm_sel_t    imm_sel,
   output alu_op_t     alu_op,
+  output logic        alu_w,
   output a_sel_t      a_sel,
   output b_sel_t      b_sel,
   output logic        rd_write,
@@ -41,6 +42,7 @@ module morae_decoder
   always_comb begin
     imm_sel   = IMM_I;
     alu_op    = ALU_ADD;
+    alu_w     = 1'b0;
     a_sel     = A_RS1;
     b_sel     = B_IMM;
     rd_write  = 1'b0;
@@ -56,6 +58,17 @@ module morae_decoder
       end
       OPC_OP_IMM: begin
         alu_op   = alu_op_from_funct3(funct3, funct3 == 3'b101 && inst[30]);
+        rd_write = 1'b1;
+      end
+      OPC_OP_32: begin
+        alu_op   = alu_op_from_funct3(funct3, inst[30]);
+        alu_w    = 1'b1;
+        b_sel    = B_RS2;
+        rd_write = 1'b1;
+      end
+      OPC_OP_IMM_32: begin
+        alu_op   = alu_op_from_funct3(funct3, funct3 == 3'b101 && inst[30]);
+        alu_w    = 1'b1;
         rd_write = 1'b1;
       end
       OPC_LUI: begin

@@ -1,9 +1,18 @@
 package morae_pkg;
 
-  parameter int XLEN = 32;
-  typedef logic [XLEN-1:0] word_t;
-  typedef logic [31:0]     inst_t;
-  typedef logic [4:0]      reg_addr_t;
+  parameter int XLEN = 64;
+  typedef logic [XLEN-1:0]   word_t;
+  typedef logic [XLEN/8-1:0] strb_t;
+  typedef logic [31:0]       inst_t;
+  typedef logic [4:0]        reg_addr_t;
+
+  function automatic word_t sext32(logic [31:0] x);
+    return {{(XLEN-32){x[31]}}, x};
+  endfunction
+
+  function automatic word_t zext32(logic [31:0] x);
+    return {{(XLEN-32){1'b0}}, x};
+  endfunction
 
   typedef enum logic [3:0] {
     ALU_ADD,
@@ -19,17 +28,19 @@ package morae_pkg;
   } alu_op_t;
 
   typedef enum logic [6:0] {
-    OPC_LOAD     = 7'b0000011,
-    OPC_MISC_MEM = 7'b0001111,
-    OPC_OP_IMM   = 7'b0010011,
-    OPC_AUIPC    = 7'b0010111,
-    OPC_STORE    = 7'b0100011,
-    OPC_OP       = 7'b0110011,
-    OPC_LUI      = 7'b0110111,
-    OPC_BRANCH   = 7'b1100011,
-    OPC_JALR     = 7'b1100111,
-    OPC_JAL      = 7'b1101111,
-    OPC_SYSTEM   = 7'b1110011
+    OPC_LOAD      = 7'b0000011,
+    OPC_MISC_MEM  = 7'b0001111,
+    OPC_OP_IMM    = 7'b0010011,
+    OPC_AUIPC     = 7'b0010111,
+    OPC_OP_IMM_32 = 7'b0011011,
+    OPC_STORE     = 7'b0100011,
+    OPC_OP        = 7'b0110011,
+    OPC_LUI       = 7'b0110111,
+    OPC_OP_32     = 7'b0111011,
+    OPC_BRANCH    = 7'b1100011,
+    OPC_JALR      = 7'b1100111,
+    OPC_JAL       = 7'b1101111,
+    OPC_SYSTEM    = 7'b1110011
   } opcode_t;
 
   typedef enum logic [2:0] {

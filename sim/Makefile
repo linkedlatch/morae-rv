@@ -25,9 +25,9 @@ lint:
 
 hex: tests/$(TEST).S
 	mkdir -p $(BUILD)
-	$(RISCV_PREFIX)gcc -march=rv32i -mabi=ilp32 -nostdlib -Ttext=0 -o $(BUILD)/$(TEST).elf $<
+	$(RISCV_PREFIX)gcc -march=rv64i -mabi=lp64 -nostdlib -Ttext=0 -o $(BUILD)/$(TEST).elf $<
 	$(RISCV_PREFIX)objcopy -O binary $(BUILD)/$(TEST).elf $(BUILD)/$(TEST).bin
-	od -An -v -tx4 -w4 $(BUILD)/$(TEST).bin | tr -d ' ' > tests/$(TEST).hex
+	od -An -v -tx8 -w8 $(BUILD)/$(TEST).bin | tr -d ' ' > tests/$(TEST).hex
 
 clean:
 	rm -rf $(BUILD)
