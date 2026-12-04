@@ -39,28 +39,34 @@ _start:
     bne   x3, x4, fail
 
     addi  x31, x0, 3
-    lui   x1, 0x80000
+    li    x1, 0x8000000000000000
     srli  x3, x1, 4
-    lui   x4, 0x08000
+    li    x4, 0x0800000000000000
     bne   x3, x4, fail
     srai  x3, x1, 4
-    lui   x4, 0xf8000
+    li    x4, 0xf800000000000000
+    bne   x3, x4, fail
+    srli  x3, x1, 63
+    addi  x4, x0, 1
     bne   x3, x4, fail
     addi  x2, x0, 4
     srl   x3, x1, x2
-    lui   x4, 0x08000
+    li    x4, 0x0800000000000000
     bne   x3, x4, fail
     sra   x3, x1, x2
-    lui   x4, 0xf8000
+    li    x4, 0xf800000000000000
     bne   x3, x4, fail
     addi  x1, x0, 1
-    slli  x3, x1, 31
-    lui   x4, 0x80000
+    slli  x3, x1, 63
+    li    x4, 0x8000000000000000
+    bne   x3, x4, fail
+    slli  x3, x1, 32
+    li    x4, 0x100000000
     bne   x3, x4, fail
     sll   x3, x1, x2
     addi  x4, x0, 16
     bne   x3, x4, fail
-    addi  x2, x0, 33
+    addi  x2, x0, 65
     sll   x3, x1, x2
     addi  x4, x0, 2
     bne   x3, x4, fail
@@ -211,6 +217,105 @@ loop:
     add   x3, x0, x0
     sub   x6, x5, x5
     bne   x3, x6, fail
+
+    addi  x31, x0, 10
+    lui   x1, 0x80000
+    li    x4, 0xffffffff80000000
+    bne   x1, x4, fail
+    li    x1, 0xffffffff
+    addi  x3, x1, 1
+    li    x4, 0x100000000
+    bne   x3, x4, fail
+    beq   x3, x0, fail
+    bgeu  x1, x3, fail
+    li    x1, 0x8000000000000000
+    addi  x4, x0, 1
+    slt   x3, x1, x0
+    bne   x3, x4, fail
+    sltu  x3, x0, x1
+    bne   x3, x4, fail
+
+    addi  x31, x0, 11
+    li    x1, 0x7fffffff
+    addiw x3, x1, 1
+    li    x4, 0xffffffff80000000
+    bne   x3, x4, fail
+    addi  x2, x0, 1
+    addw  x3, x1, x2
+    bne   x3, x4, fail
+    li    x1, 0x1234567800000005
+    addiw x3, x1, 3
+    addi  x4, x0, 8
+    bne   x3, x4, fail
+    li    x1, 0xffffffff
+    addiw x3, x1, 0
+    addi  x4, x0, -1
+    bne   x3, x4, fail
+    subw  x3, x0, x2
+    bne   x3, x4, fail
+    li    x1, 0x80000000
+    subw  x3, x1, x2
+    li    x4, 0x7fffffff
+    bne   x3, x4, fail
+
+    addi  x31, x0, 12
+    addi  x1, x0, 1
+    slliw x3, x1, 31
+    li    x4, 0xffffffff80000000
+    bne   x3, x4, fail
+    addi  x2, x0, 33
+    sllw  x3, x1, x2
+    addi  x4, x0, 2
+    bne   x3, x4, fail
+    li    x1, 0xffffffff80000000
+    srliw x3, x1, 4
+    li    x4, 0x08000000
+    bne   x3, x4, fail
+    srliw x3, x1, 0
+    bne   x3, x1, fail
+    sraiw x3, x1, 4
+    li    x4, 0xfffffffff8000000
+    bne   x3, x4, fail
+    li    x1, 0x80000000
+    sraiw x3, x1, 4
+    bne   x3, x4, fail
+    addi  x2, x0, 36
+    sraw  x3, x1, x2
+    bne   x3, x4, fail
+    srlw  x3, x1, x2
+    li    x4, 0x08000000
+    bne   x3, x4, fail
+
+    addi  x31, x0, 13
+    lui   x1, 0x8
+    li    x2, 0x0123456789abcdef
+    sd    x2, 16(x1)
+    ld    x3, 16(x1)
+    bne   x3, x2, fail
+    lw    x3, 16(x1)
+    li    x4, 0xffffffff89abcdef
+    bne   x3, x4, fail
+    lwu   x3, 16(x1)
+    li    x4, 0x89abcdef
+    bne   x3, x4, fail
+    lw    x3, 20(x1)
+    li    x4, 0x01234567
+    bne   x3, x4, fail
+    lbu   x3, 23(x1)
+    addi  x4, x0, 0x01
+    bne   x3, x4, fail
+    lh    x3, 18(x1)
+    li    x4, 0xffffffffffff89ab
+    bne   x3, x4, fail
+    sw    x0, 20(x1)
+    ld    x3, 16(x1)
+    li    x4, 0x89abcdef
+    bne   x3, x4, fail
+    addi  x2, x0, -1
+    sb    x2, 23(x1)
+    ld    x3, 16(x1)
+    li    x4, 0xff00000089abcdef
+    bne   x3, x4, fail
     jal   x0, far_tests
 
 fail:
@@ -221,7 +326,7 @@ fail_loop:
     jal   x0, fail_loop
 
 far_tests:
-    addi  x31, x0, 10
+    addi  x31, x0, 14
     beq   x0, x0, far_branch
     jal   x0, fail
     .rept 600

@@ -11,7 +11,7 @@ module morae_core
 
   output word_t      dmem_addr,
   output word_t      dmem_wdata,
-  output logic [3:0] dmem_wstrb,
+  output strb_t      dmem_wstrb,
   input  word_t      dmem_rdata
 );
 
@@ -22,6 +22,7 @@ module morae_core
   logic [2:0] funct3;
   imm_sel_t   imm_sel;
   alu_op_t    alu_op;
+  logic       alu_w;
   a_sel_t     a_sel;
   b_sel_t     b_sel;
   logic       rd_write;
@@ -52,6 +53,7 @@ module morae_core
     .funct3,
     .imm_sel,
     .alu_op,
+    .alu_w,
     .a_sel,
     .b_sel,
     .rd_write,
@@ -91,6 +93,7 @@ module morae_core
     .a  (alu_a),
     .b  (alu_b),
     .op (alu_op),
+    .w  (alu_w),
     .y  (alu_y)
   );
 
