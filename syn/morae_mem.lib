@@ -1,0 +1,101 @@
+library (morae_mem) {
+  delay_model : table_lookup;
+  time_unit : "1ns";
+  voltage_unit : "1V";
+  current_unit : "1mA";
+  pulling_resistance_unit : "1kohm";
+  leakage_power_unit : "1nW";
+  capacitive_load_unit (1, ff);
+  nom_process : 1;
+  nom_temperature : 25;
+  nom_voltage : 1.1;
+
+  type (iaddr) { base_type : array; data_type : bit; bit_width : 19; bit_from : 18; bit_to : 0; downto : true; }
+  type (daddr) { base_type : array; data_type : bit; bit_width : 17; bit_from : 16; bit_to : 0; downto : true; }
+  type (w32)   { base_type : array; data_type : bit; bit_width : 32; bit_from : 31; bit_to : 0; downto : true; }
+  type (w64)   { base_type : array; data_type : bit; bit_width : 64; bit_from : 63; bit_to : 0; downto : true; }
+  type (w8)    { base_type : array; data_type : bit; bit_width : 8;  bit_from : 7;  bit_to : 0; downto : true; }
+
+  cell (morae_mem_comb) {
+    area : 0;
+    dont_touch : true;
+    dont_use : true;
+    interface_timing : true;
+
+    pin (clk) {
+      direction : input;
+      capacitance : 2;
+      clock : true;
+    }
+
+    bus (imem_addr) {
+      bus_type : iaddr;
+      direction : input;
+      capacitance : 2;
+    }
+
+    bus (imem_rdata) {
+      bus_type : w32;
+      direction : output;
+      timing () {
+        related_bus_pins : "imem_addr";
+        timing_type : combinational;
+        timing_sense : non_unate;
+        cell_rise (scalar) { values ("0.5"); }
+        cell_fall (scalar) { values ("0.5"); }
+        rise_transition (scalar) { values ("0.02"); }
+        fall_transition (scalar) { values ("0.02"); }
+      }
+    }
+
+    bus (dmem_addr) {
+      bus_type : daddr;
+      direction : input;
+      capacitance : 2;
+      timing () {
+        related_pin : "clk";
+        timing_type : setup_rising;
+        rise_constraint (scalar) { values ("0.1"); }
+        fall_constraint (scalar) { values ("0.1"); }
+      }
+    }
+
+    bus (dmem_wdata) {
+      bus_type : w64;
+      direction : input;
+      capacitance : 2;
+      timing () {
+        related_pin : "clk";
+        timing_type : setup_rising;
+        rise_constraint (scalar) { values ("0.1"); }
+        fall_constraint (scalar) { values ("0.1"); }
+      }
+    }
+
+    bus (dmem_wstrb) {
+      bus_type : w8;
+      direction : input;
+      capacitance : 2;
+      timing () {
+        related_pin : "clk";
+        timing_type : setup_rising;
+        rise_constraint (scalar) { values ("0.1"); }
+        fall_constraint (scalar) { values ("0.1"); }
+      }
+    }
+
+    bus (dmem_rdata) {
+      bus_type : w64;
+      direction : output;
+      timing () {
+        related_bus_pins : "dmem_addr";
+        timing_type : combinational;
+        timing_sense : non_unate;
+        cell_rise (scalar) { values ("0.5"); }
+        cell_fall (scalar) { values ("0.5"); }
+        rise_transition (scalar) { values ("0.02"); }
+        fall_transition (scalar) { values ("0.02"); }
+      }
+    }
+  }
+}
