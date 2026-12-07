@@ -41,7 +41,6 @@ module morae_decoder
 
     unique case (inst[6:0])
       OPC_OP: begin
-        // funct7 is 0000000, or 0100000 for SUB/SRA.
         ctrl.illegal  = !(funct7 == 7'b0000000 ||
                           (funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)));
         ctrl.alu_op   = alu_op_from_funct3(funct3, inst[30]);
@@ -49,7 +48,6 @@ module morae_decoder
         ctrl.rd_write = 1'b1;
       end
       OPC_OP_IMM: begin
-        // RV64 shifts have a 6-bit shamt, so funct6 (inst[31:26]) selects the op.
         unique case (funct3)
           3'b001:  ctrl.illegal = inst[31:26] != 6'b000000;
           3'b101:  ctrl.illegal = inst[31:26] != 6'b000000 && inst[31:26] != 6'b010000;
@@ -119,10 +117,8 @@ module morae_decoder
         ctrl.jump     = JUMP_JALR;
       end
       OPC_MISC_MEM: begin
-        // FENCE is a no-op here; FENCE.I (Zifencei) is not implemented.
         ctrl.illegal = funct3 != 3'b000;
       end
-      // SYSTEM (ECALL/EBREAK/CSR) needs traps and Zicsr, so it falls into default for now.
       default: ctrl.illegal = 1'b1;
     endcase
   end

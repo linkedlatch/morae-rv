@@ -14,7 +14,6 @@ package morae_pkg;
     return {{(XLEN-32){1'b0}}, x};
   endfunction
 
-  // The next sequential PC is computed only here (the C extension will change it).
   function automatic word_t pc_seq(word_t pc);
     return pc + 4;
   endfunction
@@ -80,7 +79,6 @@ package morae_pkg;
     JUMP_JALR
   } jump_t;
 
-  // Values match funct3 of BRANCH.
   typedef enum logic [2:0] {
     BR_EQ  = 3'b000,
     BR_NE  = 3'b001,
@@ -90,7 +88,6 @@ package morae_pkg;
     BR_GEU = 3'b111
   } br_cond_t;
 
-  // Values match funct3[1:0] of LOAD/STORE.
   typedef enum logic [1:0] {
     MEM_B,
     MEM_H,

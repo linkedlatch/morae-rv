@@ -1,15 +1,14 @@
-// Unified memory with an instruction port and a data port, covering [BASE, BASE+SIZE).
 module morae_mem
   import morae_pkg::*;
 #(
   parameter word_t BASE = 64'h8000_0000,
-  parameter int    SIZE = 1 << 20  // bytes
+  parameter int    SIZE = 1 << 20
 ) (
   input  logic  clk,
 
   input  word_t i_addr,
   output word_t i_rdata,
-  output logic  i_oor,  // out of range
+  output logic  i_oor,
 
   input  word_t d_addr,
   input  word_t d_wdata,
@@ -33,7 +32,6 @@ module morae_mem
     return off[AW+OFF_W-1:OFF_W];
   endfunction
 
-  // +hex: objcopy -O verilog --verilog-data-width 8 --change-addresses -BASE
   initial begin
     string hex;
     if ($value$plusargs("hex=%s", hex)) $readmemh(hex, mem);

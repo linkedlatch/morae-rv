@@ -77,7 +77,6 @@ module tb_top;
       if ((dmem_re || dmem_wstrb != '0) && d_oor)
         $fatal(1, "data access outside memory: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if (dmem_wstrb != '0 && dmem_addr == tohost) begin
-        // tohost is written with SW or SD; the low 32 bits carry the result.
         if (dmem_wdata[31:0] == 32'd1) begin
           $display("PASS (%0d cycles)", cycles);
           $finish;

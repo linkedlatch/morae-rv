@@ -6,7 +6,6 @@ module morae_sc_core
   input  logic  clk,
   input  logic  rst_n,
 
-  // imem_rdata is the aligned XLEN-bit word that contains the instruction.
   output word_t imem_addr,
   input  word_t imem_rdata,
 
@@ -16,7 +15,6 @@ module morae_sc_core
   output strb_t dmem_wstrb,
   input  word_t dmem_rdata,
 
-  // No traps yet: the testbench stops when these are raised.
   output logic  exc_illegal,
   output logic  exc_misaligned
 );
@@ -39,7 +37,6 @@ module morae_sc_core
   end
 
   assign imem_addr   = pc;
-  // Each XLEN-bit word holds XLEN/32 instructions; pick one by pc[OFF_W-1:2].
   assign inst        = inst_t'(imem_rdata >> {pc[OFF_W-1:2], 5'b0});
   assign pc_next_seq = pc_seq(pc);
 

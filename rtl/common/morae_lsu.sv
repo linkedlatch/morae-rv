@@ -26,7 +26,6 @@ module morae_lsu
   assign dmem_addr = addr;
   assign dmem_re   = mem_read;
 
-  // Accesses must be naturally aligned (misaligned ones will trap, as in Spike).
   always_comb begin
     unique case (size)
       MEM_B: misaligned = 1'b0;
@@ -37,7 +36,6 @@ module morae_lsu
     if (!(mem_read || mem_write)) misaligned = 1'b0;
   end
 
-  // Stores: replicate the data across the bus, select bytes with the strobe.
   always_comb begin
     unique case (size)
       MEM_B: begin
@@ -60,7 +58,6 @@ module morae_lsu
     if (!mem_write) dmem_wstrb = '0;
   end
 
-  // Loads: shift the addressed bytes down, then sign/zero-extend.
   assign shifted = 32'(dmem_rdata >> {offset, 3'b000});
 
   always_comb begin
