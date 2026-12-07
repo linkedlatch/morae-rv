@@ -7,8 +7,8 @@
 #define HAS_FLOAT   0
 #define HAS_TIME_H  0
 #define USE_CLOCK   0
-#define HAS_STDIO   0
-#define HAS_PRINTF  0
+#define HAS_STDIO   1
+#define HAS_PRINTF  1
 
 #define COMPILER_VERSION "GCC" __VERSION__
 #define COMPILER_FLAGS   FLAGS_STR
@@ -45,7 +45,6 @@ typedef struct CORE_PORTABLE_S {
 
 void portable_init(core_portable *p, int *argc, char *argv[]);
 void portable_fini(core_portable *p);
-int ee_printf(const char *fmt, ...);
 
 #if !defined(PROFILE_RUN) && !defined(PERFORMANCE_RUN) && !defined(VALIDATION_RUN)
 #define PERFORMANCE_RUN 1

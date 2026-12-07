@@ -48,12 +48,14 @@ TEST_HEXES := $(TEST_ELFS:.elf=.hex)
 RT_DIR        := sw/rt
 CM_DIR        := sw/coremark
 EMB_DIR       := sw/embench-iot
+RVB_DIR       := sw/riscv-tests/benchmarks
 BENCH_MARCH   := rv64ic
 BENCH_CFLAGS  := -O2
 CM_ITERATIONS ?= 1
 EMBENCH       := aha-mont64 crc32 huffbench matmult-int nettle-aes nettle-sha256 nsichneu \
                  picojpeg qrduino sglib-combined slre statemate ud
-BENCHES       := coremark $(EMBENCH)
+RVBENCH       := median qsort rsort towers vvadd memcpy multiply dhrystone
+BENCHES       := coremark $(EMBENCH) $(RVBENCH)
 BENCH_ELFS    := $(BENCHES:%=$(BUILD)/sw/bench/%.elf)
 BENCH_HEXES   := $(BENCH_ELFS:.elf=.hex)
 BENCH_LIBDIRS := $(dir $(shell $(CC) -march=rv64imac -mabi=$(MABI) -print-libgcc-file-name) \
@@ -65,7 +67,8 @@ BENCH_LIBS    := $(BENCH_LIBDIRS:%=-L%) -lc -lgcc
 CM_SRCS       := $(addprefix $(CM_DIR)/,core_list_join.c core_main.c core_matrix.c core_state.c core_util.c) \
                  sw/bench/coremark/core_portme.c
 EMB_SRCS      := $(EMB_DIR)/support/main.c $(EMB_DIR)/support/beebsc.c sw/bench/embench/boardsupport.c
-RT_SRCS       := $(RT_DIR)/crt0.S $(RT_DIR)/lib.c
+RVB_CFLAGS    := -std=gnu99 -DPREALLOCATE=1 -Wno-implicit-int -Wno-implicit-function-declaration
+RT_SRCS       := $(RT_DIR)/crt0.S $(RT_DIR)/lib.c $(RT_DIR)/printf.c
 RT_DEPS       := $(RT_SRCS) $(RT_DIR)/morae.h sw/link.ld Makefile
 
 isa_check = $(OBJDUMP) -d $(1) | awk -F'\t' 'NF >= 3 { split($$3, m, " "); \
@@ -206,6 +209,13 @@ $(BUILD)/sw/bench/coremark.elf: $(CM_SRCS) sw/bench/coremark/core_portme.h $(RT_
 	$(call isa_check,$@)
 
 .SECONDEXPANSION:
+$(RVBENCH:%=$(BUILD)/sw/bench/%.elf): $(BUILD)/sw/bench/%.elf: $$(wildcard $(RVB_DIR)/$$*/*.c) \
+		sw/bench/riscv-tests/port.c sw/bench/riscv-tests/encoding.h $(RT_DEPS)
+	mkdir -p $(dir $@)
+	$(BENCH_CC) $(RVB_CFLAGS) -I sw/bench/riscv-tests -I $(RVB_DIR)/common -I $(RVB_DIR)/$* \
+		-o $@ $(RT_SRCS) $(filter $(RVB_DIR)/% sw/bench/%.c,$^) $(BENCH_LIBS)
+	$(call isa_check,$@)
+
 $(BUILD)/sw/bench/%.elf: $$(wildcard $(EMB_DIR)/src/$$*/*.c) $(EMB_SRCS) sw/bench/embench/boardsupport.h $(RT_DEPS)
 	mkdir -p $(dir $@)
 	$(BENCH_CC) -DHAVE_BOARDSUPPORT_H -I sw/bench/embench -I $(EMB_DIR)/support -I $(EMB_DIR)/src/$* \
