@@ -19,7 +19,6 @@ module morae_mem
 
   localparam int DEPTH = SIZE / (XLEN/8);
   localparam int AW    = $clog2(DEPTH);
-  localparam int OFF_W = $clog2(XLEN/8);
 
   xlen_t mem [DEPTH];
 

@@ -17,8 +17,6 @@ module morae_lsu
   input  xlen_t     dmem_rdata
 );
 
-  localparam int OFF_W = $clog2(XLEN/8);
-
   logic [OFF_W-1:0] offset;
   logic [31:0]      shifted;
 

@@ -19,8 +19,6 @@ module morae_sc_core
   output logic  exc_misaligned
 );
 
-  localparam int OFF_W = $clog2(XLEN/8);
-
   xlen_t pc, pc_next, pc_next_seq;
   inst_t inst;
   ctrl_t ctrl;
@@ -56,21 +54,22 @@ module morae_sc_core
   );
 
   always_comb begin
-    unique case (ctrl.a_sel)
+    unique case (ctrl.alu_a_sel)
+      A_RS1:   alu_a = rs1_data;
       A_PC:    alu_a = pc;
       A_ZERO:  alu_a = '0;
-      default: alu_a = rs1_data;
+      default: alu_a = 'x;
     endcase
   end
 
-  assign alu_b = (ctrl.b_sel == B_IMM) ? ctrl.imm : rs2_data;
+  assign alu_b = (ctrl.alu_b_sel == B_IMM) ? ctrl.imm : rs2_data;
 
   morae_alu u_alu (
-    .a  (alu_a),
-    .b  (alu_b),
-    .op (ctrl.alu_op),
-    .w  (ctrl.alu_w),
-    .y  (alu_y)
+    .a    (alu_a),
+    .b    (alu_b),
+    .op   (ctrl.alu_op),
+    .word (ctrl.alu_word),
+    .y    (alu_y)
   );
 
   morae_branch_unit u_branch_unit (
@@ -101,9 +100,10 @@ module morae_sc_core
 
   always_comb begin
     unique case (ctrl.wb_sel)
+      WB_ALU:    rd_data = alu_y;
       WB_MEM:    rd_data = load_data;
       WB_PC_SEQ: rd_data = pc_next_seq;
-      default:   rd_data = alu_y;
+      default:   rd_data = 'x;
     endcase
   end
 
