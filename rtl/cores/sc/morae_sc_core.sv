@@ -7,7 +7,7 @@ module morae_sc_core
   input  logic  rst_n,
 
   output xlen_t imem_addr,
-  input  xlen_t imem_rdata,
+  input  inst_t imem_rdata,
 
   output xlen_t dmem_addr,
   output logic  dmem_re,
@@ -22,7 +22,8 @@ module morae_sc_core
 );
 
   xlen_t pc, pc_next, pc_next_seq;
-  inst_t inst;
+  inst_t inst, inst_exp;
+  logic  compressed;
   ctrl_t ctrl;
 
   xlen_t rs1_data, rs2_data, rd_data;
@@ -37,11 +38,17 @@ module morae_sc_core
   end
 
   assign imem_addr   = pc;
-  assign inst        = inst_t'(imem_rdata >> {pc[OFF_W-1:2], 5'b0});
-  assign pc_next_seq = pc + 4;
+  assign inst        = imem_rdata;
+  assign pc_next_seq = pc + (compressed ? 2 : 4);
+
+  morae_rvc_expand u_rvc_expand (
+    .inst,
+    .inst_exp,
+    .compressed
+  );
 
   morae_decoder u_decoder (
-    .inst,
+    .inst (inst_exp),
     .ctrl
   );
 
@@ -117,7 +124,7 @@ module morae_sc_core
     commit[0]           = '0;
     commit[0].valid     = 1'b1;
     commit[0].pc_rdata  = pc;
-    commit[0].insn      = inst;
+    commit[0].insn      = compressed ? inst_t'(inst[15:0]) : inst;
     if (ctrl.rd_write && ctrl.rd != '0) begin
       commit[0].rd_addr  = ctrl.rd;
       commit[0].rd_wdata = rd_data;

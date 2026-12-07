@@ -7,7 +7,7 @@ module morae_mem
   input  logic  clk,
 
   input  xlen_t imem_addr,
-  output xlen_t imem_rdata,
+  output inst_t imem_rdata,
   output logic  imem_fault,
 
   input  xlen_t dmem_addr,
@@ -36,7 +36,8 @@ module morae_mem
   end
 
   assign imem_fault = !in_range(imem_addr);
-  assign imem_rdata = mem[index(imem_addr)];
+  assign imem_rdata = inst_t'({mem[index(imem_addr) + 1'b1], mem[index(imem_addr)]}
+                              >> {imem_addr[OFF_W-1:1], 4'b0000});
 
   assign dmem_fault = !in_range(dmem_addr);
   assign dmem_rdata = mem[index(dmem_addr)];
