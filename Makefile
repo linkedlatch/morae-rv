@@ -33,9 +33,17 @@ NEG_TESTS := $(basename $(notdir $(wildcard $(NEG_DIR)/*.S)))
 NEG_ELFS  := $(NEG_TESTS:%=$(BUILD)/sw/negative/%.elf)
 NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 
+RVT_DIR      := sw/riscv-tests/isa
+RVT_SUITES   ?= rv64ui
+RVT_SKIP     := rv64ui/ma_data
+RVT_TESTS    := $(filter-out $(RVT_SKIP),$(foreach s,$(RVT_SUITES),$(patsubst $(RVT_DIR)/%.S,%,$(wildcard $(RVT_DIR)/$(s)/*.S))))
+RVT_ELFS     := $(RVT_TESTS:%=$(BUILD)/sw/%.elf)
+RVT_HEXES    := $(RVT_ELFS:.elf=.hex)
+MARCH_rv64ui := rv64i_zifencei
+
 tohost = $$($(NM) $(1) | awk '$$3 == "tohost" { print $$1 }')
 
-.PHONY: run wave negative lint clean
+.PHONY: run wave negative riscv-tests lint clean
 
 run: $(SIM) $(ELF) $(HEX)
 	$(SIM) +hex=$(HEX) +tohost=$(call tohost,$(ELF))
@@ -55,6 +63,17 @@ negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 		fi; \
 	done; exit $$fail
 
+riscv-tests: $(SIM) $(RVT_ELFS) $(RVT_HEXES)
+	@fail=0; for t in $(RVT_TESTS); do \
+		out=$$($(SIM) +hex=$(BUILD)/sw/$$t.hex \
+			+tohost=$(call tohost,$(BUILD)/sw/$$t.elf) 2>&1 </dev/null); \
+		if printf '%s\n' "$$out" | grep -q '^PASS'; then \
+			echo "ok   $$t"; \
+		else \
+			echo "FAIL $$t"; printf '%s\n' "$$out"; fail=1; \
+		fi; \
+	done; exit $$fail
+
 $(SIM): $(RTL) $(TB) Makefile
 	mkdir -p $(BUILD)/$(CORE)
 	verilator --binary --timing --trace-fst $(VFLAGS) $(MEM_PARAMS) \
@@ -69,6 +88,13 @@ $(NEG_ELFS): $(NEG_DIR)/common.h
 $(BUILD)/sw/%.elf: sw/tests/%.S sw/link.ld Makefile
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib \
+		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
+		-Wl,--no-warn-rwx-segments -o $@ $<
+
+$(BUILD)/sw/rv64%.elf: $(RVT_DIR)/rv64%.S sw/env/riscv_test.h sw/link.ld Makefile
+	mkdir -p $(dir $@)
+	$(CC) -march=$(MARCH_$(patsubst %/,%,$(dir rv64$*))) -mabi=$(MABI) -mcmodel=medany -nostdlib \
+		-I sw/env -I $(RVT_DIR)/macros/scalar \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
 
