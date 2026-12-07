@@ -1,8 +1,8 @@
 module morae_mem
   import morae_pkg::*;
 #(
-  parameter xlen_t BASE = 64'h8000_0000,
-  parameter int    SIZE = 1 << 20
+  parameter xlen_t BASE,
+  parameter int    SIZE
 ) (
   input  logic  clk,
 

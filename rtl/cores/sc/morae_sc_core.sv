@@ -1,7 +1,7 @@
 module morae_sc_core
   import morae_pkg::*;
 #(
-  parameter xlen_t RESET_PC = 64'h8000_0000
+  parameter xlen_t RESET_PC
 ) (
   input  logic  clk,
   input  logic  rst_n,

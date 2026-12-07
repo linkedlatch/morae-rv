@@ -1,8 +1,9 @@
-module tb_top;
+module tb_top
   import morae_pkg::*;
-
-  localparam xlen_t MEM_BASE = 64'h8000_0000;
-  localparam int    MEM_SIZE = 1 << 20;
+#(
+  parameter xlen_t MEM_BASE,
+  parameter int    MEM_SIZE
+);
 
   logic clk = 1'b0;
   logic rst_n;

@@ -3,7 +3,7 @@ ENTRY(_start)
 
 MEMORY
 {
-  RAM (rwx) : ORIGIN = 0x80000000, LENGTH = 1M
+  RAM (rwx) : ORIGIN = MEM_BASE, LENGTH = MEM_SIZE
 }
 
 SECTIONS

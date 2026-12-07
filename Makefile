@@ -7,6 +7,7 @@ OBJCOPY := $(RISCV_PREFIX)objcopy
 NM      := $(RISCV_PREFIX)nm
 
 MEM_BASE := 0x80000000
+MEM_SIZE := 0x100000
 MARCH    := rv64i
 MABI     := lp64
 
@@ -15,6 +16,8 @@ PKG   := rtl/common/morae_pkg.sv
 RTL   := $(PKG) $(filter-out $(PKG),$(wildcard rtl/common/*.sv)) $(wildcard rtl/cores/$(CORE)/*.sv)
 TB    := tb/morae_mem.sv tb/tb_top.sv
 SIM   := $(BUILD)/$(CORE)/Vtb_top
+
+MEM_PARAMS := -GMEM_BASE="64'h$(MEM_BASE:0x%=%)" -GMEM_SIZE="32'h$(MEM_SIZE:0x%=%)"
 
 # Homebrew (Apple Silicon) headers/libs are not on the default compiler path.
 BREW_PREFIX := $(shell brew --prefix 2>/dev/null)
@@ -33,18 +36,20 @@ run: $(SIM) $(HEX)
 wave: $(SIM) $(HEX)
 	$(SIM) +hex=$(HEX) +tohost=$$($(NM) $(ELF) | awk '$$3 == "tohost" { print $$1 }') +trace
 
-$(SIM): $(RTL) $(TB)
+$(SIM): $(RTL) $(TB) Makefile
 	mkdir -p $(BUILD)/$(CORE)
-	verilator --binary --timing --trace-fst $(VFLAGS) \
+	verilator --binary --timing --trace-fst $(VFLAGS) $(MEM_PARAMS) \
 		--top-module tb_top -Mdir $(BUILD)/$(CORE) $(RTL) $(TB)
 
 lint:
-	verilator --lint-only -Wall --top-module morae_$(CORE)_core $(RTL)
+	verilator --lint-only -Wall -GRESET_PC="64'h$(MEM_BASE:0x%=%)" \
+		--top-module morae_$(CORE)_core $(RTL)
 
-$(ELF): sw/tests/$(TEST).S sw/link.ld
+$(ELF): sw/tests/$(TEST).S sw/link.ld Makefile
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib \
-		-T sw/link.ld -Wl,--no-warn-rwx-segments -o $@ $<
+		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
+		-Wl,--no-warn-rwx-segments -o $@ $<
 
 $(HEX): $(ELF)
 	$(OBJCOPY) -O verilog --verilog-data-width 8 --change-addresses -$(MEM_BASE) $< $@
