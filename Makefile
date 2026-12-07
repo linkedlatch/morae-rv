@@ -1,0 +1,79 @@
+CORE ?= sc
+TEST ?= smoke
+
+RISCV_PREFIX ?= riscv64-unknown-elf-
+CC      := $(RISCV_PREFIX)gcc
+OBJCOPY := $(RISCV_PREFIX)objcopy
+NM      := $(RISCV_PREFIX)nm
+
+MEM_BASE := 0x80000000
+MEM_SIZE := 0x100000
+MARCH    := rv64i
+MABI     := lp64
+
+BUILD := build
+PKG   := rtl/common/morae_pkg.sv
+RTL   := $(PKG) $(filter-out $(PKG),$(wildcard rtl/common/*.sv)) $(wildcard rtl/cores/$(CORE)/*.sv)
+TB    := tb/morae_mem.sv tb/tb_top.sv
+SIM   := $(BUILD)/$(CORE)/Vtb_top
+
+MEM_PARAMS := -GMEM_BASE="64'h$(MEM_BASE:0x%=%)" -GMEM_SIZE="32'h$(MEM_SIZE:0x%=%)"
+
+# Homebrew (Apple Silicon) headers/libs are not on the default compiler path.
+BREW_PREFIX := $(shell brew --prefix 2>/dev/null)
+ifneq ($(BREW_PREFIX),)
+VFLAGS += -CFLAGS -I$(BREW_PREFIX)/include -LDFLAGS -L$(BREW_PREFIX)/lib
+endif
+
+ELF := $(BUILD)/sw/$(TEST).elf
+HEX := $(BUILD)/sw/$(TEST).hex
+
+NEG_DIR   := sw/tests/negative
+NEG_TESTS := $(basename $(notdir $(wildcard $(NEG_DIR)/*.S)))
+NEG_ELFS  := $(NEG_TESTS:%=$(BUILD)/sw/negative/%.elf)
+NEG_HEXES := $(NEG_ELFS:.elf=.hex)
+
+tohost = $$($(NM) $(1) | awk '$$3 == "tohost" { print $$1 }')
+
+.PHONY: run wave negative lint clean
+
+run: $(SIM) $(ELF) $(HEX)
+	$(SIM) +hex=$(HEX) +tohost=$(call tohost,$(ELF))
+
+wave: $(SIM) $(ELF) $(HEX)
+	$(SIM) +hex=$(HEX) +tohost=$(call tohost,$(ELF)) +trace
+
+negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
+	@fail=0; for t in $(NEG_TESTS); do \
+		exp=$$(sed -n "s/^$$t //p" $(NEG_DIR)/expected.txt); \
+		out=$$($(SIM) +hex=$(BUILD)/sw/negative/$$t.hex \
+			+tohost=$(call tohost,$(BUILD)/sw/negative/$$t.elf) +max_cycles=50 2>&1 </dev/null); \
+		if [ -n "$$exp" ] && printf '%s\n' "$$out" | grep -qF -- "$$exp"; then \
+			echo "ok   $$t"; \
+		else \
+			echo "FAIL $$t: expected '$$exp'"; printf '%s\n' "$$out"; fail=1; \
+		fi; \
+	done; exit $$fail
+
+$(SIM): $(RTL) $(TB) Makefile
+	mkdir -p $(BUILD)/$(CORE)
+	verilator --binary --timing --trace-fst $(VFLAGS) $(MEM_PARAMS) \
+		--top-module tb_top -Mdir $(BUILD)/$(CORE) $(RTL) $(TB)
+
+lint:
+	verilator --lint-only -Wall --timing $(MEM_PARAMS) \
+		--top-module tb_top $(RTL) $(TB)
+
+$(NEG_ELFS): $(NEG_DIR)/common.h
+
+$(BUILD)/sw/%.elf: sw/tests/%.S sw/link.ld Makefile
+	mkdir -p $(dir $@)
+	$(CC) -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib \
+		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
+		-Wl,--no-warn-rwx-segments -o $@ $<
+
+$(BUILD)/sw/%.hex: $(BUILD)/sw/%.elf
+	$(OBJCOPY) -O verilog --verilog-data-width 8 --change-addresses -$(MEM_BASE) $< $@
+
+clean:
+	rm -rf $(BUILD)

@@ -1,7 +1,7 @@
-    .section .text
+    .section .text.init
     .globl _start
 _start:
-    lui   x30, 0x10000
+    la    x30, tohost
 
     addi  x31, x0, 1
     addi  x1, x0, 5
@@ -163,7 +163,7 @@ loop:
     bne   x3, x4, loop
 
     addi  x31, x0, 8
-    lui   x1, 0x8
+    la    x1, scratch
     lui   x2, 0x12345
     addi  x2, x2, 0x678
     sw    x2, 0(x1)
@@ -287,7 +287,7 @@ loop:
     bne   x3, x4, fail
 
     addi  x31, x0, 13
-    lui   x1, 0x8
+    la    x1, scratch
     li    x2, 0x0123456789abcdef
     sd    x2, 16(x1)
     ld    x3, 16(x1)
@@ -345,3 +345,18 @@ pass:
     sw    x1, 0(x30)
 pass_loop:
     jal   x0, pass_loop
+
+    .section .data
+    .balign 8
+scratch:
+    .space 32
+
+    .section .tohost, "aw", @progbits
+    .balign 64
+    .globl tohost
+tohost:
+    .dword 0
+    .balign 64
+    .globl fromhost
+fromhost:
+    .dword 0
