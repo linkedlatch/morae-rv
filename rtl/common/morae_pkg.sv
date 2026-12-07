@@ -1,6 +1,6 @@
 package morae_pkg;
 
-  parameter int XLEN = 64;
+  localparam int XLEN = 64;
   typedef logic [XLEN-1:0]   word_t;
   typedef logic [XLEN/8-1:0] strb_t;
   typedef logic [31:0]       inst_t;
@@ -12,6 +12,11 @@ package morae_pkg;
 
   function automatic word_t zext32(logic [31:0] x);
     return {{(XLEN-32){1'b0}}, x};
+  endfunction
+
+  // The next sequential PC is computed only here (the C extension will change it).
+  function automatic word_t pc_seq(word_t pc);
+    return pc + 4;
   endfunction
 
   typedef enum logic [3:0] {
@@ -65,7 +70,7 @@ package morae_pkg;
   typedef enum logic [1:0] {
     WB_ALU,
     WB_MEM,
-    WB_PC4
+    WB_PC_SEQ
   } wb_sel_t;
 
   typedef enum logic [1:0] {
@@ -74,5 +79,43 @@ package morae_pkg;
     JUMP_JAL,
     JUMP_JALR
   } jump_t;
+
+  // Values match funct3 of BRANCH.
+  typedef enum logic [2:0] {
+    BR_EQ  = 3'b000,
+    BR_NE  = 3'b001,
+    BR_LT  = 3'b100,
+    BR_GE  = 3'b101,
+    BR_LTU = 3'b110,
+    BR_GEU = 3'b111
+  } br_cond_t;
+
+  // Values match funct3[1:0] of LOAD/STORE.
+  typedef enum logic [1:0] {
+    MEM_B,
+    MEM_H,
+    MEM_W,
+    MEM_D
+  } mem_size_t;
+
+  typedef struct packed {
+    logic      illegal;
+    reg_addr_t rs1;
+    reg_addr_t rs2;
+    reg_addr_t rd;
+    logic      rd_write;
+    imm_sel_t  imm_sel;
+    a_sel_t    a_sel;
+    b_sel_t    b_sel;
+    alu_op_t   alu_op;
+    logic      alu_w;
+    logic      mem_read;
+    logic      mem_write;
+    mem_size_t mem_size;
+    logic      mem_unsigned;
+    br_cond_t  br_cond;
+    jump_t     jump;
+    wb_sel_t   wb_sel;
+  } ctrl_t;
 
 endpackage
