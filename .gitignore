@@ -7,6 +7,7 @@ obj_dir/
 *.wlf
 
 build/
+docs/
 *.log
 
 __pycache__/
