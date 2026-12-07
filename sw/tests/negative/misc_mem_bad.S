@@ -1,5 +1,5 @@
 #include "common.h"
 
-    .word 0x0000100f
+    .word 0x0000300f
 loop:
     jal   x0, loop

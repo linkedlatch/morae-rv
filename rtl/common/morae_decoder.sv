@@ -126,7 +126,7 @@ module morae_decoder
         ctrl.illegal  = funct3 != 3'b000;
       end
       OPC_MISC_MEM: begin
-        ctrl.illegal = funct3 != 3'b000;
+        ctrl.illegal = funct3[2:1] != 2'b00;
       end
       default: ctrl.illegal = 1'b1;
     endcase
