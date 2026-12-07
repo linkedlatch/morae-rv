@@ -9,6 +9,7 @@ module morae_lsu
   input  xlen_t     store_data,
   output xlen_t     load_data,
   output logic      misaligned,
+  output strb_t     rmask,
 
   output xlen_t     dmem_addr,
   output logic      dmem_re,
@@ -19,10 +20,23 @@ module morae_lsu
 
   logic [OFF_W-1:0] offset;
   logic [31:0]      shifted;
+  strb_t            mask;
 
   assign offset    = addr[OFF_W-1:0];
   assign dmem_addr = addr;
   assign dmem_re   = mem_read;
+
+  always_comb begin
+    unique case (mem_size)
+      MEM_B: mask = strb_t'(8'h01) << offset;
+      MEM_H: mask = strb_t'(8'h03) << offset;
+      MEM_W: mask = strb_t'(8'h0f) << offset;
+      MEM_D: mask = '1;
+    endcase
+  end
+
+  assign rmask      = mem_read  ? mask : '0;
+  assign dmem_wstrb = mem_write ? mask : '0;
 
   always_comb begin
     unique case (mem_size)
@@ -36,24 +50,11 @@ module morae_lsu
 
   always_comb begin
     unique case (mem_size)
-      MEM_B: begin
-        dmem_wdata = {(XLEN/8){store_data[7:0]}};
-        dmem_wstrb = strb_t'(8'h01) << offset;
-      end
-      MEM_H: begin
-        dmem_wdata = {(XLEN/16){store_data[15:0]}};
-        dmem_wstrb = strb_t'(8'h03) << offset;
-      end
-      MEM_W: begin
-        dmem_wdata = {(XLEN/32){store_data[31:0]}};
-        dmem_wstrb = strb_t'(8'h0f) << offset;
-      end
-      MEM_D: begin
-        dmem_wdata = store_data;
-        dmem_wstrb = '1;
-      end
+      MEM_B: dmem_wdata = {(XLEN/8){store_data[7:0]}};
+      MEM_H: dmem_wdata = {(XLEN/16){store_data[15:0]}};
+      MEM_W: dmem_wdata = {(XLEN/32){store_data[31:0]}};
+      MEM_D: dmem_wdata = store_data;
     endcase
-    if (!mem_write) dmem_wstrb = '0;
   end
 
   assign shifted = 32'(dmem_rdata >> {offset, 3'b000});
