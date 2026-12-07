@@ -1,7 +1,7 @@
 zero illegal instruction: pc=0000000080000010 inst=00000000
 mul illegal instruction: pc=0000000080000010 inst=02208033
 slliw_bad illegal instruction: pc=0000000080000010 inst=0200909b
-fence_i illegal instruction: pc=0000000080000010 inst=0000100f
+misc_mem_bad illegal instruction: pc=0000000080000010 inst=0000300f
 ecall ecall: pc=0000000080000010
 ebreak ebreak: pc=0000000080000010
 misaligned misaligned access: pc=0000000080000010 addr=000000008000001a
