@@ -4,21 +4,41 @@ RISC-V CPU from scratch
 ## Layout
 
 ```
-rtl/common/     shared modules (package, decoder, ALU, regfile, LSU, ...)
-rtl/cores/sc/   single-cycle core
+rtl/common/     shared modules (package, RVC expander, decoder, ALU, regfile, LSU, ...)
+rtl/cores/sc/   single-cycle core (RV64IC + Zifencei)
 tb/             testbench and memory model
-sw/             linker script and test programs
+sw/rt/          C runtime (crt0, console and measurement-region helpers)
+sw/tests/       own tests; negative/ holds failure-path tests
+sw/bench/       CoreMark and Embench ports (sources are submodules in sw/)
+syn/            synthesis and timing scripts, memory timing model
+scripts/        commit log comparison, measurement suite, plots
+results/        measurement results (CSV)
 ```
+
+## Requirements
+
+- Verilator, a `riscv64-unknown-elf-` toolchain, Spike, Python 3
+- For `synth` and `suite`: Yosys, sv2v, OpenSTA (`sta`)
+
+Clone with `git clone --recursive`, or run `git submodule update --init` after cloning.
 
 ## Usage
 
-Requires Verilator and a `riscv64-unknown-elf-` toolchain.
-
 ```
-make run  CORE=sc TEST=smoke   # build and run sw/tests/smoke.S
-make wave CORE=sc TEST=smoke   # same, with build/wave.fst
-make lint CORE=sc
+make run   TEST=smoke             # run sw/tests/smoke.S
+make wave  TEST=smoke             # same, writing build/sw/smoke.fst
+make cmp   TEST=rv64ui/add        # run one program and compare its commits with Spike
+make tests                        # own tests and riscv-tests, each compared with Spike
+make negative                     # failure-path tests
+make bench                        # CoreMark and Embench, each compared with Spike
+make run   TEST=bench/coremark    # one benchmark
+make lint
+make synth CORE=sc                # area, fmax and critical path
+make suite CORE=sc                # synthesis + benchmarks -> table and results/A.csv
+make plot                         # charts from results/A.csv into build/plots
 ```
 
-Programs are linked at `0x8000_0000`; the testbench ends the run when the
-program writes to the `tohost` symbol (1 = pass, `(n << 1) | 1` = fail test n).
+Programs are linked at `0x8000_0000`. The testbench watches the commit stream:
+a store to `tohost` ends the run (1 = pass, `(n << 1) | 1` = fail with code n),
+a store to `console` prints a character, and stores of 1 and 0 to `roi` mark the
+measured region.
