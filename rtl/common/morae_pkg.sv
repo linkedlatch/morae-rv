@@ -64,13 +64,6 @@ package morae_pkg;
     WB_PC_SEQ
   } wb_sel_t;
 
-  typedef enum logic [1:0] {
-    JUMP_NONE,
-    JUMP_BRANCH,
-    JUMP_JAL,
-    JUMP_JALR
-  } jump_t;
-
   typedef enum logic [2:0] {
     BR_EQ  = 3'b000,
     BR_NE  = 3'b001,
@@ -103,7 +96,8 @@ package morae_pkg;
     mem_size_t mem_size;
     logic      mem_unsigned;
     br_cond_t  br_cond;
-    jump_t     jump;
+    logic      branch;
+    logic      jump;
     wb_sel_t   wb_sel;
   } ctrl_t;
 

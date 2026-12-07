@@ -21,7 +21,7 @@ module morae_sc_core
 
   localparam int OFF_W = $clog2(XLEN/8);
 
-  word_t pc, pc_next, pc_next_seq, pc_target;
+  word_t pc, pc_next, pc_next_seq;
   inst_t inst;
   ctrl_t ctrl;
 
@@ -80,16 +80,8 @@ module morae_sc_core
     .taken (branch_taken)
   );
 
-  assign pc_target = pc + ctrl.imm;
-
-  always_comb begin
-    unique case (ctrl.jump)
-      JUMP_JAL:    pc_next = pc_target;
-      JUMP_JALR:   pc_next = {alu_y[XLEN-1:1], 1'b0};
-      JUMP_BRANCH: pc_next = branch_taken ? pc_target : pc_next_seq;
-      default:     pc_next = pc_next_seq;
-    endcase
-  end
+  assign pc_next = (ctrl.jump || (ctrl.branch && branch_taken))
+                 ? {alu_y[XLEN-1:1], 1'b0} : pc_next_seq;
 
   morae_lsu u_lsu (
     .addr         (alu_y),

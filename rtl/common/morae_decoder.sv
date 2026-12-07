@@ -44,7 +44,6 @@ module morae_decoder
     ctrl.mem_size     = mem_size_t'(funct3[1:0]);
     ctrl.mem_unsigned = funct3[2];
     ctrl.br_cond      = br_cond_t'(funct3);
-    ctrl.jump         = JUMP_NONE;
     ctrl.wb_sel       = WB_ALU;
 
     unique case (inst[6:0])
@@ -110,19 +109,21 @@ module morae_decoder
       OPC_BRANCH: begin
         ctrl.illegal = funct3[2:1] == 2'b01;
         ctrl.imm     = imm_b;
-        ctrl.jump    = JUMP_BRANCH;
+        ctrl.a_sel   = A_PC;
+        ctrl.branch  = 1'b1;
       end
       OPC_JAL: begin
         ctrl.imm      = imm_j;
+        ctrl.a_sel    = A_PC;
         ctrl.rd_write = 1'b1;
         ctrl.wb_sel   = WB_PC_SEQ;
-        ctrl.jump     = JUMP_JAL;
+        ctrl.jump     = 1'b1;
       end
       OPC_JALR: begin
         ctrl.illegal  = funct3 != 3'b000;
         ctrl.rd_write = 1'b1;
         ctrl.wb_sel   = WB_PC_SEQ;
-        ctrl.jump     = JUMP_JALR;
+        ctrl.jump     = 1'b1;
       end
       OPC_MISC_MEM: begin
         ctrl.illegal = funct3 != 3'b000;
