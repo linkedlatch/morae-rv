@@ -1,0 +1,11 @@
+zero illegal instruction: pc=0000000080000010 inst=00000000
+mul illegal instruction: pc=0000000080000010 inst=02208033
+slliw_bad illegal instruction: pc=0000000080000010 inst=0200909b
+fence_i illegal instruction: pc=0000000080000010 inst=0000100f
+ecall ecall: pc=0000000080000010
+ebreak ebreak: pc=0000000080000010
+misaligned misaligned access: pc=0000000080000010 addr=000000008000001a
+data_fault data access outside memory: pc=0000000080000014 addr=0000000000001000
+fetch_fault fetch outside memory: pc=0000000000001000
+fail FAIL: test 3 (pc=0000000080000014)
+timeout TIMEOUT after 50 cycles (pc=0000000080000010)

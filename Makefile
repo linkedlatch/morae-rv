@@ -28,13 +28,32 @@ endif
 ELF := $(BUILD)/sw/$(TEST).elf
 HEX := $(BUILD)/sw/$(TEST).hex
 
-.PHONY: run wave lint clean
+NEG_DIR   := sw/tests/negative
+NEG_TESTS := $(basename $(notdir $(wildcard $(NEG_DIR)/*.S)))
+NEG_ELFS  := $(NEG_TESTS:%=$(BUILD)/sw/negative/%.elf)
+NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 
-run: $(SIM) $(HEX)
-	$(SIM) +hex=$(HEX) +tohost=$$($(NM) $(ELF) | awk '$$3 == "tohost" { print $$1 }')
+tohost = $$($(NM) $(1) | awk '$$3 == "tohost" { print $$1 }')
 
-wave: $(SIM) $(HEX)
-	$(SIM) +hex=$(HEX) +tohost=$$($(NM) $(ELF) | awk '$$3 == "tohost" { print $$1 }') +trace
+.PHONY: run wave negative lint clean
+
+run: $(SIM) $(ELF) $(HEX)
+	$(SIM) +hex=$(HEX) +tohost=$(call tohost,$(ELF))
+
+wave: $(SIM) $(ELF) $(HEX)
+	$(SIM) +hex=$(HEX) +tohost=$(call tohost,$(ELF)) +trace
+
+negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
+	@fail=0; for t in $(NEG_TESTS); do \
+		exp=$$(sed -n "s/^$$t //p" $(NEG_DIR)/expected.txt); \
+		out=$$($(SIM) +hex=$(BUILD)/sw/negative/$$t.hex \
+			+tohost=$(call tohost,$(BUILD)/sw/negative/$$t.elf) +max_cycles=50 2>&1 </dev/null); \
+		if [ -n "$$exp" ] && printf '%s\n' "$$out" | grep -qF -- "$$exp"; then \
+			echo "ok   $$t"; \
+		else \
+			echo "FAIL $$t: expected '$$exp'"; printf '%s\n' "$$out"; fail=1; \
+		fi; \
+	done; exit $$fail
 
 $(SIM): $(RTL) $(TB) Makefile
 	mkdir -p $(BUILD)/$(CORE)
@@ -45,13 +64,15 @@ lint:
 	verilator --lint-only -Wall --timing $(MEM_PARAMS) \
 		--top-module tb_top $(RTL) $(TB)
 
-$(ELF): sw/tests/$(TEST).S sw/link.ld Makefile
+$(NEG_ELFS): $(NEG_DIR)/common.h
+
+$(BUILD)/sw/%.elf: sw/tests/%.S sw/link.ld Makefile
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
 
-$(HEX): $(ELF)
+$(BUILD)/sw/%.hex: $(BUILD)/sw/%.elf
 	$(OBJCOPY) -O verilog --verilog-data-width 8 --change-addresses -$(MEM_BASE) $< $@
 
 clean:
