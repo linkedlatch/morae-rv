@@ -37,7 +37,7 @@ module morae_sc_core
 
   assign imem_addr   = pc;
   assign inst        = inst_t'(imem_rdata >> {pc[OFF_W-1:2], 5'b0});
-  assign pc_next_seq = pc_seq(pc);
+  assign pc_next_seq = pc + 4;
 
   morae_decoder u_decoder (
     .inst,

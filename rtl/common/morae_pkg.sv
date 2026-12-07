@@ -14,10 +14,6 @@ package morae_pkg;
     return {{(XLEN-32){1'b0}}, x};
   endfunction
 
-  function automatic word_t pc_seq(word_t pc);
-    return pc + 4;
-  endfunction
-
   typedef enum logic [3:0] {
     ALU_ADD,
     ALU_SUB,
