@@ -20,7 +20,8 @@ def fmt(rec):
     if rec is None:
         return "(none)"
     pc, insn, rest = rec
-    return f"0x{pc:016x} (0x{insn:08x}) {' '.join(rest)}".rstrip()
+    width = 8 if insn & 3 == 3 else 4
+    return f"0x{pc:016x} (0x{insn:0{width}x}) {' '.join(rest)}".rstrip()
 
 
 def main():

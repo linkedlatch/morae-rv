@@ -8,7 +8,8 @@ module tb_top
   logic clk;
   logic rst_n;
 
-  xlen_t imem_addr, imem_rdata;
+  xlen_t imem_addr;
+  inst_t imem_rdata;
   xlen_t dmem_addr, dmem_wdata, dmem_rdata;
   logic  dmem_re;
   strb_t dmem_wstrb;
@@ -60,13 +61,17 @@ module tb_top
     .dmem_fault
   );
 
-  assign inst = inst_t'(imem_rdata >> {imem_addr[2], 5'b0});
+  assign inst = imem_rdata;
+
+  function automatic string inst_str(inst_t i);
+    return (i[1:0] == 2'b11) ? $sformatf("%08h", i) : $sformatf("%04h", i[15:0]);
+  endfunction
 
   task automatic log_commit(commit_t c);
     string s;
     xlen_t wdata;
     if (!c.valid || commitlog == 0) return;
-    s = $sformatf("core   0: 3 0x%016h (0x%08h)", c.pc_rdata, c.insn);
+    s = $sformatf("core   0: 3 0x%016h (0x%s)", c.pc_rdata, inst_str(c.insn));
     if (c.rd_addr != '0) s = {s, $sformatf(" x%0d 0x%016h", c.rd_addr, c.rd_wdata)};
     if (c.mem_rmask != '0) s = {s, $sformatf(" mem 0x%016h", c.mem_addr)};
     if (c.mem_wmask != '0) begin
@@ -100,11 +105,11 @@ module tb_top
       cycle <= 1;
     end else begin
       cycle <= cycle + 1;
-      if (imem_addr[1:0] != 2'b00) $fatal(1, "misaligned pc=%016h", imem_addr);
       if (imem_fault) $fatal(1, "fetch outside memory: pc=%016h", imem_addr);
       if (inst == 32'h00000073) $fatal(1, "ecall: pc=%016h", imem_addr);
-      if (inst == 32'h00100073) $fatal(1, "ebreak: pc=%016h", imem_addr);
-      if (exc_illegal) $fatal(1, "illegal instruction: pc=%016h inst=%08h", imem_addr, inst);
+      if (inst == 32'h00100073 || inst[15:0] == 16'h9002)
+        $fatal(1, "ebreak: pc=%016h inst=%s", imem_addr, inst_str(inst));
+      if (exc_illegal) $fatal(1, "illegal instruction: pc=%016h inst=%s", imem_addr, inst_str(inst));
       if (exc_mem_misaligned) $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if ((dmem_re || dmem_wstrb != '0) && dmem_fault)
         $fatal(1, "data access outside memory: pc=%016h addr=%016h", imem_addr, dmem_addr);

@@ -18,11 +18,13 @@ package morae_pkg;
 
   typedef enum logic [6:0] {
     OPC_LOAD      = 7'b0000011,
+    OPC_LOAD_FP   = 7'b0000111,
     OPC_MISC_MEM  = 7'b0001111,
     OPC_OP_IMM    = 7'b0010011,
     OPC_AUIPC     = 7'b0010111,
     OPC_OP_IMM_32 = 7'b0011011,
     OPC_STORE     = 7'b0100011,
+    OPC_STORE_FP  = 7'b0100111,
     OPC_OP        = 7'b0110011,
     OPC_LUI       = 7'b0110111,
     OPC_OP_32     = 7'b0111011,

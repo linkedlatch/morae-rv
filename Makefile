@@ -34,15 +34,18 @@ NEG_ELFS  := $(NEG_TESTS:%=$(BUILD)/sw/negative/%.elf)
 NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 
 RVT_DIR      := sw/riscv-tests/isa
-RVT_SUITES   ?= rv64ui
+RVT_SUITES   ?= rv64ui rv64uc
 RVT_SKIP     := rv64ui/ma_data
 RVT_TESTS    := $(filter-out $(RVT_SKIP),$(foreach s,$(RVT_SUITES),$(patsubst $(RVT_DIR)/%.S,%,$(wildcard $(RVT_DIR)/$(s)/*.S))))
-RVT_ELFS     := $(RVT_TESTS:%=$(BUILD)/sw/%.elf)
-RVT_HEXES    := $(RVT_ELFS:.elf=.hex)
 MARCH_rv64ui := rv64i_zifencei
+MARCH_rv64uc := rv64ic
+
+TESTS      := $(basename $(notdir $(wildcard sw/tests/*.S))) $(RVT_TESTS)
+TEST_ELFS  := $(TESTS:%=$(BUILD)/sw/%.elf)
+TEST_HEXES := $(TEST_ELFS:.elf=.hex)
 
 SPIKE     ?= spike
-SPIKE_ISA := rv64i_zifencei
+SPIKE_ISA := rv64ic_zifencei
 
 tohost = $$($(NM) $(1) | awk '$$3 == "tohost" { print $$1 }')
 
@@ -52,7 +55,7 @@ check = $(call sim,$(1)) +commitlog=$(1).commit.log </dev/null; s=$$?; \
 	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits $(1).elf 2>$(1).spike.log >/dev/null; \
 	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log && [ $$s = 0 ]
 
-.PHONY: run wave cmp negative riscv-tests lint clean
+.PHONY: run wave cmp tests negative lint clean
 
 run: $(SIM) $(ELF) $(HEX)
 	$(call sim,$(BUILD)/sw/$(TEST))
@@ -75,8 +78,8 @@ negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 		fi; \
 	done; exit $$fail
 
-riscv-tests: $(SIM) $(RVT_ELFS) $(RVT_HEXES)
-	@fail=0; for t in $(RVT_TESTS); do \
+tests: $(SIM) $(TEST_ELFS) $(TEST_HEXES)
+	@fail=0; for t in $(TESTS); do \
 		if out=$$($(call check,$(BUILD)/sw/$$t) 2>&1); then \
 			echo "ok   $$t"; \
 		else \

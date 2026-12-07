@@ -1,11 +1,22 @@
-zero illegal instruction: pc=0000000080000010 inst=00000000
+c_addi16sp_0 illegal instruction: pc=0000000080000010 inst=6101
+c_addi4spn_0 illegal instruction: pc=0000000080000010 inst=0004
+c_addiw_x0 illegal instruction: pc=0000000080000010 inst=2005
+c_alu_res illegal instruction: pc=0000000080000010 inst=9c41
+c_ebreak ebreak: pc=0000000080000010 inst=9002
+c_fld illegal instruction: pc=0000000080000010 inst=2000
+c_jr_x0 illegal instruction: pc=0000000080000010 inst=8002
+c_ldsp_x0 illegal instruction: pc=0000000080000010 inst=6002
+c_lui_0 illegal instruction: pc=0000000080000010 inst=6081
+c_lwsp_x0 illegal instruction: pc=0000000080000010 inst=4002
+c_q0_res illegal instruction: pc=0000000080000010 inst=8000
+data_fault data access outside memory: pc=0000000080000014 addr=0000000000001000
+ebreak ebreak: pc=0000000080000010 inst=00100073
+ecall ecall: pc=0000000080000010
+fail FAIL: test 3 (pc=0000000080000014)
+fetch_fault fetch outside memory: pc=0000000000001000
+misaligned misaligned access: pc=0000000080000010 addr=000000008000001a
+misc_mem_bad illegal instruction: pc=0000000080000010 inst=0000300f
 mul illegal instruction: pc=0000000080000010 inst=02208033
 slliw_bad illegal instruction: pc=0000000080000010 inst=0200909b
-misc_mem_bad illegal instruction: pc=0000000080000010 inst=0000300f
-ecall ecall: pc=0000000080000010
-ebreak ebreak: pc=0000000080000010
-misaligned misaligned access: pc=0000000080000010 addr=000000008000001a
-data_fault data access outside memory: pc=0000000080000014 addr=0000000000001000
-fetch_fault fetch outside memory: pc=0000000000001000
-fail FAIL: test 3 (pc=0000000080000014)
 timeout TIMEOUT after 50 cycles (pc=0000000080000010)
+zero illegal instruction: pc=0000000080000010 inst=0000
