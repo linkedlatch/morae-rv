@@ -75,6 +75,16 @@ SPIKE      ?= spike
 SPIKE_ISA  := rv64ic_zifencei
 MAX_CYCLES ?= 100000000
 
+STA        ?= sta
+LIB_URL    := https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/5d5989f675a395269150ddaa589afc99b3d52696/flow/platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib
+LIB_SHA    := 8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1
+LIB        := $(BUILD)/lib/NangateOpenCellLibrary_typical.lib
+MEM_LIB    := syn/morae_mem.lib
+SYN_TOP    := morae_$(CORE)_syn
+SYN_DIR    := $(BUILD)/syn/$(CORE)
+STA_PERIOD := 10
+SYN_ENV     = LIB=$(LIB) MEM_LIB=$(MEM_LIB) TOP=$(SYN_TOP) OUT=$(SYN_DIR) PERIOD=$(STA_PERIOD)
+
 syms = $$($(NM) $(1) | awk '$$3 ~ /^(tohost|console|roi)$$/ { printf "+%s=%s ", $$3, $$1 }')
 
 # $(1): test path without extension
@@ -86,7 +96,7 @@ check = rm -f $(1).commit.log $(1).spike.log; mkfifo $(1).commit.log $(1).spike.
 	wait $$p; s=$$?; kill $$q 2>/dev/null; rm -f $(1).commit.log $(1).spike.log; \
 	cat $(1).sim.log; [ $$c = 0 ] && [ $$s = 0 ]
 
-.PHONY: run wave cmp tests bench negative lint clean
+.PHONY: run wave cmp tests bench negative lint synth clean
 .DELETE_ON_ERROR:
 
 run: $(SIM) $(ELF) $(HEX)
@@ -137,6 +147,25 @@ $(SIM): $(RTL) $(TB) Makefile
 lint:
 	verilator --lint-only -Wall --timing $(MEM_PARAMS) \
 		--top-module tb_top $(RTL) $(TB)
+
+synth: $(SYN_DIR)/timing.json
+	@cat $(SYN_DIR)/timing.json; grep "Chip area" $(SYN_DIR)/area.txt
+
+$(LIB):
+	mkdir -p $(dir $@)
+	curl -fsSL $(LIB_URL) -o $@.tmp
+	echo "$(LIB_SHA)  $@.tmp" | shasum -a 256 -c - >/dev/null
+	mv $@.tmp $@
+
+$(SYN_DIR)/rtl.v: $(RTL) syn/$(SYN_TOP).sv Makefile
+	mkdir -p $(dir $@)
+	sv2v $(RTL) syn/$(SYN_TOP).sv > $@
+
+$(SYN_DIR)/netlist.v: $(SYN_DIR)/rtl.v $(LIB) $(MEM_LIB) syn/synth.tcl syn/abc.script
+	$(SYN_ENV) RESET_PC="64'h$(MEM_BASE:0x%=%)" yosys -q -l $(SYN_DIR)/yosys.log -c syn/synth.tcl
+
+$(SYN_DIR)/timing.json: $(SYN_DIR)/netlist.v syn/sta.tcl
+	$(SYN_ENV) $(STA) -no_init -no_splash -exit syn/sta.tcl > $(SYN_DIR)/sta.log
 
 $(NEG_ELFS): $(NEG_DIR)/common.h
 
