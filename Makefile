@@ -5,6 +5,7 @@ RISCV_PREFIX ?= riscv64-unknown-elf-
 CC      := $(RISCV_PREFIX)gcc
 OBJCOPY := $(RISCV_PREFIX)objcopy
 NM      := $(RISCV_PREFIX)nm
+OBJDUMP := $(RISCV_PREFIX)objdump
 
 MEM_BASE := 0x80000000
 MEM_SIZE := 0x100000
@@ -44,18 +45,49 @@ TESTS      := $(basename $(notdir $(wildcard sw/tests/*.S))) $(RVT_TESTS)
 TEST_ELFS  := $(TESTS:%=$(BUILD)/sw/%.elf)
 TEST_HEXES := $(TEST_ELFS:.elf=.hex)
 
-SPIKE     ?= spike
-SPIKE_ISA := rv64ic_zifencei
+RT_DIR        := sw/rt
+CM_DIR        := sw/coremark
+EMB_DIR       := sw/embench-iot
+BENCH_MARCH   := rv64ic
+BENCH_CFLAGS  := -O2
+CM_ITERATIONS ?= 1
+EMBENCH       := aha-mont64 crc32 huffbench matmult-int nettle-aes nettle-sha256 nsichneu \
+                 picojpeg qrduino sglib-combined slre statemate ud
+BENCHES       := coremark $(EMBENCH)
+BENCH_ELFS    := $(BENCHES:%=$(BUILD)/sw/bench/%.elf)
+BENCH_HEXES   := $(BENCH_ELFS:.elf=.hex)
+BENCH_LIBDIRS := $(dir $(shell $(CC) -march=rv64imac -mabi=$(MABI) -print-libgcc-file-name) \
+                       $(shell $(CC) -march=rv64imac -mabi=$(MABI) -print-file-name=libc.a))
+BENCH_CC       = $(CC) -march=$(BENCH_MARCH) -mabi=$(MABI) -mcmodel=medany $(BENCH_CFLAGS) \
+                 -nostdlib -I $(RT_DIR) -T sw/link.ld \
+                 -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) -Wl,--no-warn-rwx-segments
+BENCH_LIBS    := $(BENCH_LIBDIRS:%=-L%) -lc -lgcc
+CM_SRCS       := $(addprefix $(CM_DIR)/,core_list_join.c core_main.c core_matrix.c core_state.c core_util.c) \
+                 sw/bench/coremark/core_portme.c
+EMB_SRCS      := $(EMB_DIR)/support/main.c $(EMB_DIR)/support/beebsc.c sw/bench/embench/boardsupport.c
+RT_SRCS       := $(RT_DIR)/crt0.S $(RT_DIR)/lib.c
+RT_DEPS       := $(RT_SRCS) $(RT_DIR)/morae.h sw/link.ld Makefile
 
-tohost = $$($(NM) $(1) | awk '$$3 == "tohost" { print $$1 }')
+isa_check = $(OBJDUMP) -d $(1) | awk -F'\t' 'NF >= 3 { split($$3, m, " "); \
+	if (m[1] ~ /^(mul|div|rem|amo|lr\.|sc\.|csr|f)/ && m[1] !~ /^fence/) { print; bad = 1 } } END { exit bad }'
+
+SPIKE      ?= spike
+SPIKE_ISA  := rv64ic_zifencei
+MAX_CYCLES ?= 100000000
+
+syms = $$($(NM) $(1) | awk '$$3 ~ /^(tohost|console|roi)$$/ { printf "+%s=%s ", $$3, $$1 }')
 
 # $(1): test path without extension
-sim   = $(SIM) +hex=$(1).hex +tohost=$(call tohost,$(1).elf)
-check = $(call sim,$(1)) +commitlog=$(1).commit.log </dev/null; s=$$?; \
-	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits $(1).elf 2>$(1).spike.log >/dev/null; \
-	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log && [ $$s = 0 ]
+sim   = $(SIM) +hex=$(1).hex $(call syms,$(1).elf) +max_cycles=$(MAX_CYCLES)
+check = rm -f $(1).commit.log $(1).spike.log; mkfifo $(1).commit.log $(1).spike.log; \
+	$(call sim,$(1)) +commitlog=$(1).commit.log </dev/null >$(1).sim.log 2>&1 & p=$$!; \
+	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits --log=$(1).spike.log $(1).elf >/dev/null 2>&1 & q=$$!; \
+	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log; c=$$?; \
+	wait $$p; s=$$?; kill $$q 2>/dev/null; rm -f $(1).commit.log $(1).spike.log; \
+	cat $(1).sim.log; [ $$c = 0 ] && [ $$s = 0 ]
 
-.PHONY: run wave cmp tests negative lint clean
+.PHONY: run wave cmp tests bench negative lint clean
+.DELETE_ON_ERROR:
 
 run: $(SIM) $(ELF) $(HEX)
 	$(call sim,$(BUILD)/sw/$(TEST))
@@ -70,7 +102,7 @@ negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 	@fail=0; for t in $(NEG_TESTS); do \
 		exp=$$(sed -n "s/^$$t //p" $(NEG_DIR)/expected.txt); \
 		out=$$($(SIM) +hex=$(BUILD)/sw/negative/$$t.hex \
-			+tohost=$(call tohost,$(BUILD)/sw/negative/$$t.elf) +max_cycles=50 2>&1 </dev/null); \
+			$(call syms,$(BUILD)/sw/negative/$$t.elf) +max_cycles=50 2>&1 </dev/null); \
 		if [ -n "$$exp" ] && printf '%s\n' "$$out" | grep -qF -- "$$exp"; then \
 			echo "ok   $$t"; \
 		else \
@@ -84,6 +116,16 @@ tests: $(SIM) $(TEST_ELFS) $(TEST_HEXES)
 			echo "ok   $$t"; \
 		else \
 			echo "FAIL $$t"; printf '%s\n' "$$out"; fail=1; \
+		fi; \
+	done; exit $$fail
+
+bench: $(SIM) $(BENCH_ELFS) $(BENCH_HEXES)
+	@fail=0; for t in $(BENCHES); do \
+		case $$t in coremark) exp='Correct operation validated';; *) exp=PASS;; esac; \
+		if out=$$($(call check,$(BUILD)/sw/bench/$$t) 2>&1) && printf '%s\n' "$$out" | grep -qF -- "$$exp"; then \
+			echo "ok   $$t: $$(printf '%s\n' "$$out" | grep '^ROI')"; \
+		else \
+			echo "FAIL $$t"; printf '%s\n' "$$out" | tail -20; fail=1; \
 		fi; \
 	done; exit $$fail
 
@@ -110,6 +152,19 @@ $(BUILD)/sw/rv64%.elf: $(RVT_DIR)/rv64%.S sw/env/riscv_test.h sw/link.ld Makefil
 		-I sw/env -I $(RVT_DIR)/macros/scalar \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
+
+$(BUILD)/sw/bench/coremark.elf: $(CM_SRCS) sw/bench/coremark/core_portme.h $(RT_DEPS)
+	mkdir -p $(dir $@)
+	$(BENCH_CC) -I sw/bench/coremark -I $(CM_DIR) -DITERATIONS=$(CM_ITERATIONS) -DFLAGS_STR='"$(BENCH_CFLAGS)"' \
+		-o $@ $(RT_SRCS) $(CM_SRCS) $(BENCH_LIBS)
+	$(call isa_check,$@)
+
+.SECONDEXPANSION:
+$(BUILD)/sw/bench/%.elf: $$(wildcard $(EMB_DIR)/src/$$*/*.c) $(EMB_SRCS) sw/bench/embench/boardsupport.h $(RT_DEPS)
+	mkdir -p $(dir $@)
+	$(BENCH_CC) -DHAVE_BOARDSUPPORT_H -I sw/bench/embench -I $(EMB_DIR)/support -I $(EMB_DIR)/src/$* \
+		-o $@ $(RT_SRCS) $(filter $(EMB_DIR)/% sw/bench/%.c,$^) $(BENCH_LIBS)
+	$(call isa_check,$@)
 
 $(BUILD)/sw/%.hex: $(BUILD)/sw/%.elf
 	$(OBJCOPY) -O verilog --verilog-data-width 8 --change-addresses -$(MEM_BASE) $< $@

@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 import re
 import sys
+from collections import deque
 
 LINE = re.compile(r"core\s+\d+:\s+\d+\s+0x([0-9a-f]+)\s+\(0x([0-9a-f]+)\)(.*)")
 CONTEXT = 5
 
 
-def parse(path):
-    recs = []
+def records(path):
     with open(path) as f:
         for line in f:
             m = LINE.match(line)
             if m:
-                recs.append((int(m[1], 16), int(m[2], 16), tuple(m[3].split())))
-    return recs
+                yield (int(m[1], 16), int(m[2], 16), tuple(m[3].split()))
 
 
 def fmt(rec):
@@ -27,28 +26,33 @@ def fmt(rec):
 def main():
     if len(sys.argv) != 3:
         sys.exit("usage: cmp_commit.py <dut.log> <spike.log>")
-    dut = parse(sys.argv[1])
-    ref = parse(sys.argv[2])
-    if not dut:
+    dut = records(sys.argv[1])
+    ref = records(sys.argv[2])
+
+    d = next(dut, None)
+    if d is None:
         sys.exit(f"no commits in {sys.argv[1]}")
+    r = next((r for r in ref if r[0] == d[0]), None)
+    if r is None:
+        sys.exit(f"pc 0x{d[0]:016x} not found in {sys.argv[2]}")
 
-    start = next((i for i, r in enumerate(ref) if r[0] == dut[0][0]), None)
-    if start is None:
-        sys.exit(f"pc 0x{dut[0][0]:016x} not found in {sys.argv[2]}")
-    ref = ref[start:]
+    prev = deque(maxlen=CONTEXT)
+    n = 0
+    while d is not None:
+        if d != r:
+            print(f"mismatch at commit {n}")
+            for p in prev:
+                print(f"     {fmt(p)}")
+            print(f"dut: {fmt(d)}")
+            print(f"ref: {fmt(r)}")
+            sys.exit(1)
+        prev.append(d)
+        n += 1
+        d = next(dut, None)
+        if d is not None:
+            r = next(ref, None)
 
-    for i, d in enumerate(dut):
-        r = ref[i] if i < len(ref) else None
-        if d == r:
-            continue
-        print(f"mismatch at commit {i}")
-        for j in range(max(0, i - CONTEXT), i):
-            print(f"     {fmt(dut[j])}")
-        print(f"dut: {fmt(d)}")
-        print(f"ref: {fmt(r)}")
-        sys.exit(1)
-
-    print(f"match ({len(dut)} commits)")
+    print(f"match ({n} commits)")
 
 
 if __name__ == "__main__":

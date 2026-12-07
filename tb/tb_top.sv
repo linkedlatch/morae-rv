@@ -19,10 +19,20 @@ module tb_top
 
   commit_t commit [1];
 
-  xlen_t       tohost;
+  xlen_t       tohost, console, roi;
+  logic        has_console, has_roi;
   int unsigned max_cycles;
   int unsigned cycle;
   int          commitlog;
+  int unsigned instret, roi_cycles, roi_instret, roi_start_cycle, roi_start_instret;
+  logic        roi_seen;
+
+  initial begin
+    instret     = 0;
+    roi_cycles  = 0;
+    roi_instret = 0;
+    roi_seen    = 1'b0;
+  end
 
   initial begin
     clk = 1'b0;
@@ -86,11 +96,30 @@ module tb_top
     $fdisplay(commitlog, "%s", s);
   endtask
 
+  task automatic observe(logic valid, xlen_t addr, strb_t wmask, xlen_t wdata);
+    if (!valid) return;
+    instret++;
+    if (wmask == '0) return;
+    if (has_console && addr == console) $write("%c", 8'(wdata >> {addr[OFF_W-1:0], 3'b000}));
+    if (has_roi && addr == roi) begin
+      if (wdata[8*addr[OFF_W-1:0]]) begin
+        roi_start_cycle   = cycle;
+        roi_start_instret = instret;
+      end else begin
+        roi_cycles  += cycle - roi_start_cycle;
+        roi_instret += instret - roi_start_instret;
+        roi_seen     = 1'b1;
+      end
+    end
+  endtask
+
   initial begin
     string path;
-    if (!$value$plusargs("tohost=%h", tohost)) $fatal(1, "missing +tohost=<addr>");
-    if (!$value$plusargs("max_cycles=%d", max_cycles)) max_cycles = 100000;
     if ($value$plusargs("commitlog=%s", path)) commitlog = $fopen(path, "w");
+    if (!$value$plusargs("tohost=%h", tohost)) $fatal(1, "missing +tohost=<addr>");
+    has_console = $value$plusargs("console=%h", console);
+    has_roi     = $value$plusargs("roi=%h", roi);
+    if (!$value$plusargs("max_cycles=%d", max_cycles)) max_cycles = 100000;
     if ($value$plusargs("trace=%s", path)) begin
       $dumpfile(path);
       $dumpvars(0, tb_top);
@@ -115,10 +144,12 @@ module tb_top
         $fatal(1, "data access outside memory: pc=%016h addr=%016h", imem_addr, dmem_addr);
       foreach (commit[i]) begin
         log_commit(commit[i]);
+        observe(commit[i].valid, commit[i].mem_addr, commit[i].mem_wmask, commit[i].mem_wdata);
         if (commit[i].valid && commit[i].mem_wmask != '0 && commit[i].mem_addr == tohost) begin
           if (commitlog != 0) $fclose(commitlog);
           if (commit[i].mem_wdata[31:0] == 32'd1) begin
-            $display("PASS (%0d cycles)", cycle);
+            $display("PASS (%0d cycles, %0d instret)", cycle, instret);
+            if (roi_seen) $display("ROI: %0d cycles, %0d instret", roi_cycles, roi_instret);
             $finish;
           end else begin
             $fatal(1, "FAIL: test %0d (pc=%016h)", commit[i].mem_wdata[31:0] >> 1, commit[i].pc_rdata);
