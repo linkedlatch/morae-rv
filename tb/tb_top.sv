@@ -1,21 +1,21 @@
 module tb_top;
   import morae_pkg::*;
 
-  localparam word_t MEM_BASE = 64'h8000_0000;
+  localparam xlen_t MEM_BASE = 64'h8000_0000;
   localparam int    MEM_SIZE = 1 << 20;
 
   logic clk = 1'b0;
   logic rst_n;
 
-  word_t imem_addr, imem_rdata;
-  word_t dmem_addr, dmem_wdata, dmem_rdata;
+  xlen_t imem_addr, imem_rdata;
+  xlen_t dmem_addr, dmem_wdata, dmem_rdata;
   logic  dmem_re;
   strb_t dmem_wstrb;
   logic  exc_illegal, exc_misaligned;
   logic  i_oor, d_oor;
   inst_t inst;
 
-  word_t       tohost;
+  xlen_t       tohost;
   int unsigned max_cycles;
 
   always #5 clk = ~clk;

@@ -1,8 +1,8 @@
 module morae_branch_unit
   import morae_pkg::*;
 (
-  input  word_t    a,
-  input  word_t    b,
+  input  xlen_t    a,
+  input  xlen_t    b,
   input  br_cond_t cond,
   output logic     taken
 );

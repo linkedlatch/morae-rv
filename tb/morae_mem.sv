@@ -1,19 +1,19 @@
 module morae_mem
   import morae_pkg::*;
 #(
-  parameter word_t BASE = 64'h8000_0000,
+  parameter xlen_t BASE = 64'h8000_0000,
   parameter int    SIZE = 1 << 20
 ) (
   input  logic  clk,
 
-  input  word_t i_addr,
-  output word_t i_rdata,
+  input  xlen_t i_addr,
+  output xlen_t i_rdata,
   output logic  i_oor,
 
-  input  word_t d_addr,
-  input  word_t d_wdata,
+  input  xlen_t d_addr,
+  input  xlen_t d_wdata,
   input  strb_t d_wstrb,
-  output word_t d_rdata,
+  output xlen_t d_rdata,
   output logic  d_oor
 );
 
@@ -21,14 +21,14 @@ module morae_mem
   localparam int AW    = $clog2(DEPTH);
   localparam int OFF_W = $clog2(XLEN/8);
 
-  word_t mem [DEPTH];
+  xlen_t mem [DEPTH];
 
-  function automatic logic in_range(word_t addr);
-    return addr >= BASE && addr - BASE < word_t'(SIZE);
+  function automatic logic in_range(xlen_t addr);
+    return addr >= BASE && addr - BASE < xlen_t'(SIZE);
   endfunction
 
-  function automatic logic [AW-1:0] index(word_t addr);
-    word_t off = addr - BASE;
+  function automatic logic [AW-1:0] index(xlen_t addr);
+    xlen_t off = addr - BASE;
     return off[AW+OFF_W-1:OFF_W];
   endfunction
 

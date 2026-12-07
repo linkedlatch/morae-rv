@@ -1,16 +1,16 @@
 package morae_pkg;
 
   localparam int XLEN = 64;
-  typedef logic [XLEN-1:0]   word_t;
+  typedef logic [XLEN-1:0]   xlen_t;
   typedef logic [XLEN/8-1:0] strb_t;
   typedef logic [31:0]       inst_t;
   typedef logic [4:0]        reg_addr_t;
 
-  function automatic word_t sext32(logic [31:0] x);
+  function automatic xlen_t sext32(logic [31:0] x);
     return {{(XLEN-32){x[31]}}, x};
   endfunction
 
-  function automatic word_t zext32(logic [31:0] x);
+  function automatic xlen_t zext32(logic [31:0] x);
     return {{(XLEN-32){1'b0}}, x};
   endfunction
 
@@ -82,7 +82,7 @@ package morae_pkg;
     reg_addr_t rs2;
     reg_addr_t rd;
     logic      rd_write;
-    word_t     imm;
+    xlen_t     imm;
     a_sel_t    a_sel;
     b_sel_t    b_sel;
     alu_op_t   alu_op;

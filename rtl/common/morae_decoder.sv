@@ -11,7 +11,7 @@ module morae_decoder
   assign funct3 = inst[14:12];
   assign funct7 = inst[31:25];
 
-  word_t imm_i, imm_s, imm_b, imm_u, imm_j;
+  xlen_t imm_i, imm_s, imm_b, imm_u, imm_j;
 
   assign imm_i = {{(XLEN-12){inst[31]}}, inst[31:20]};
   assign imm_s = {{(XLEN-12){inst[31]}}, inst[31:25], inst[11:7]};

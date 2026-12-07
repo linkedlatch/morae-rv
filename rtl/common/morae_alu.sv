@@ -1,16 +1,16 @@
 module morae_alu
   import morae_pkg::*;
 (
-  input  word_t   a,
-  input  word_t   b,
+  input  xlen_t   a,
+  input  xlen_t   b,
   input  alu_op_t op,
   input  logic    w,
-  output word_t   y
+  output xlen_t   y
 );
 
   localparam int SHAMT_W = $clog2(XLEN);
 
-  word_t              a_in, r;
+  xlen_t              a_in, r;
   logic [SHAMT_W-1:0] shamt;
 
   always_comb begin
@@ -27,8 +27,8 @@ module morae_alu
       ALU_ADD:  r = a_in + b;
       ALU_SUB:  r = a_in - b;
       ALU_SLL:  r = a_in << shamt;
-      ALU_SLT:  r = word_t'($signed(a_in) < $signed(b));
-      ALU_SLTU: r = word_t'(a_in < b);
+      ALU_SLT:  r = xlen_t'($signed(a_in) < $signed(b));
+      ALU_SLTU: r = xlen_t'(a_in < b);
       ALU_XOR:  r = a_in ^ b;
       ALU_SRL:  r = a_in >> shamt;
       ALU_SRA:  r = $signed(a_in) >>> shamt;

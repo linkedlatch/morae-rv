@@ -1,20 +1,20 @@
 module morae_lsu
   import morae_pkg::*;
 (
-  input  word_t     addr,
+  input  xlen_t     addr,
   input  mem_size_t size,
   input  logic      mem_unsigned,
   input  logic      mem_read,
   input  logic      mem_write,
-  input  word_t     store_data,
-  output word_t     load_data,
+  input  xlen_t     store_data,
+  output xlen_t     load_data,
   output logic      misaligned,
 
-  output word_t     dmem_addr,
+  output xlen_t     dmem_addr,
   output logic      dmem_re,
-  output word_t     dmem_wdata,
+  output xlen_t     dmem_wdata,
   output strb_t     dmem_wstrb,
-  input  word_t     dmem_rdata
+  input  xlen_t     dmem_rdata
 );
 
   localparam int OFF_W = $clog2(XLEN/8);

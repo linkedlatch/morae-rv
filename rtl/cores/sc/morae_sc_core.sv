@@ -1,19 +1,19 @@
 module morae_sc_core
   import morae_pkg::*;
 #(
-  parameter word_t RESET_PC = 64'h8000_0000
+  parameter xlen_t RESET_PC = 64'h8000_0000
 ) (
   input  logic  clk,
   input  logic  rst_n,
 
-  output word_t imem_addr,
-  input  word_t imem_rdata,
+  output xlen_t imem_addr,
+  input  xlen_t imem_rdata,
 
-  output word_t dmem_addr,
+  output xlen_t dmem_addr,
   output logic  dmem_re,
-  output word_t dmem_wdata,
+  output xlen_t dmem_wdata,
   output strb_t dmem_wstrb,
-  input  word_t dmem_rdata,
+  input  xlen_t dmem_rdata,
 
   output logic  exc_illegal,
   output logic  exc_misaligned
@@ -21,13 +21,13 @@ module morae_sc_core
 
   localparam int OFF_W = $clog2(XLEN/8);
 
-  word_t pc, pc_next, pc_next_seq;
+  xlen_t pc, pc_next, pc_next_seq;
   inst_t inst;
   ctrl_t ctrl;
 
-  word_t rs1_data, rs2_data, rd_data;
-  word_t alu_a, alu_b, alu_y;
-  word_t load_data;
+  xlen_t rs1_data, rs2_data, rd_data;
+  xlen_t alu_a, alu_b, alu_y;
+  xlen_t load_data;
   logic  branch_taken;
 
   always_ff @(posedge clk or negedge rst_n) begin
