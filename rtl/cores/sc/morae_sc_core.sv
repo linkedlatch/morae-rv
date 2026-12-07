@@ -16,7 +16,7 @@ module morae_sc_core
   input  xlen_t dmem_rdata,
 
   output logic  exc_illegal,
-  output logic  exc_misaligned
+  output logic  exc_mem_misaligned
 );
 
   xlen_t pc, pc_next, pc_next_seq;
@@ -84,13 +84,13 @@ module morae_sc_core
 
   morae_lsu u_lsu (
     .addr         (alu_y),
-    .size         (ctrl.mem_size),
+    .mem_size     (ctrl.mem_size),
     .mem_unsigned (ctrl.mem_unsigned),
     .mem_read     (ctrl.mem_read),
     .mem_write    (ctrl.mem_write),
     .store_data   (rs2_data),
     .load_data,
-    .misaligned   (exc_misaligned),
+    .misaligned   (exc_mem_misaligned),
     .dmem_addr,
     .dmem_re,
     .dmem_wdata,

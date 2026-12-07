@@ -11,8 +11,8 @@ module tb_top;
   xlen_t dmem_addr, dmem_wdata, dmem_rdata;
   logic  dmem_re;
   strb_t dmem_wstrb;
-  logic  exc_illegal, exc_misaligned;
-  logic  i_oor, d_oor;
+  logic  exc_illegal, exc_mem_misaligned;
+  logic  imem_fault, dmem_fault;
   inst_t inst;
 
   xlen_t       tohost;
@@ -33,7 +33,7 @@ module tb_top;
     .dmem_wstrb,
     .dmem_rdata,
     .exc_illegal,
-    .exc_misaligned
+    .exc_mem_misaligned
   );
 
   morae_mem #(
@@ -41,14 +41,14 @@ module tb_top;
     .SIZE (MEM_SIZE)
   ) u_mem (
     .clk,
-    .i_addr  (imem_addr),
-    .i_rdata (imem_rdata),
-    .i_oor,
-    .d_addr  (dmem_addr),
-    .d_wdata (dmem_wdata),
-    .d_wstrb (dmem_wstrb),
-    .d_rdata (dmem_rdata),
-    .d_oor
+    .imem_addr,
+    .imem_rdata,
+    .imem_fault,
+    .dmem_addr,
+    .dmem_wdata,
+    .dmem_wstrb,
+    .dmem_rdata,
+    .dmem_fault
   );
 
   assign inst = inst_t'(imem_rdata >> {imem_addr[2], 5'b0});
@@ -71,10 +71,10 @@ module tb_top;
     if (rst_n) begin
       cycles <= cycles + 1;
       if (imem_addr[1:0] != 2'b00) $fatal(1, "misaligned pc=%016h", imem_addr);
-      if (i_oor) $fatal(1, "fetch outside memory: pc=%016h", imem_addr);
+      if (imem_fault) $fatal(1, "fetch outside memory: pc=%016h", imem_addr);
       if (exc_illegal) $fatal(1, "illegal instruction: pc=%016h inst=%08h", imem_addr, inst);
-      if (exc_misaligned) $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
-      if ((dmem_re || dmem_wstrb != '0) && d_oor)
+      if (exc_mem_misaligned) $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
+      if ((dmem_re || dmem_wstrb != '0) && dmem_fault)
         $fatal(1, "data access outside memory: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if (dmem_wstrb != '0 && dmem_addr == tohost) begin
         if (dmem_wdata[31:0] == 32'd1) begin

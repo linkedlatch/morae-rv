@@ -6,15 +6,15 @@ module morae_mem
 ) (
   input  logic  clk,
 
-  input  xlen_t i_addr,
-  output xlen_t i_rdata,
-  output logic  i_oor,
+  input  xlen_t imem_addr,
+  output xlen_t imem_rdata,
+  output logic  imem_fault,
 
-  input  xlen_t d_addr,
-  input  xlen_t d_wdata,
-  input  strb_t d_wstrb,
-  output xlen_t d_rdata,
-  output logic  d_oor
+  input  xlen_t dmem_addr,
+  input  xlen_t dmem_wdata,
+  input  strb_t dmem_wstrb,
+  output xlen_t dmem_rdata,
+  output logic  dmem_fault
 );
 
   localparam int DEPTH = SIZE / (XLEN/8);
@@ -36,16 +36,16 @@ module morae_mem
     if ($value$plusargs("hex=%s", hex)) $readmemh(hex, mem);
   end
 
-  assign i_oor   = !in_range(i_addr);
-  assign i_rdata = mem[index(i_addr)];
+  assign imem_fault = !in_range(imem_addr);
+  assign imem_rdata = mem[index(imem_addr)];
 
-  assign d_oor   = !in_range(d_addr);
-  assign d_rdata = mem[index(d_addr)];
+  assign dmem_fault = !in_range(dmem_addr);
+  assign dmem_rdata = mem[index(dmem_addr)];
 
   always_ff @(posedge clk) begin
-    if (!d_oor) begin
+    if (!dmem_fault) begin
       for (int i = 0; i < XLEN/8; i++) begin
-        if (d_wstrb[i]) mem[index(d_addr)][8*i +: 8] <= d_wdata[8*i +: 8];
+        if (dmem_wstrb[i]) mem[index(dmem_addr)][8*i +: 8] <= dmem_wdata[8*i +: 8];
       end
     end
   end
