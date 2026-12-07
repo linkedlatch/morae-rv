@@ -84,6 +84,7 @@ SYN_TOP    := morae_$(CORE)_syn
 SYN_DIR    := $(BUILD)/syn/$(CORE)
 STA_PERIOD := 10
 SYN_ENV     = LIB=$(LIB) MEM_LIB=$(MEM_LIB) TOP=$(SYN_TOP) OUT=$(SYN_DIR) PERIOD=$(STA_PERIOD)
+VENV       := $(BUILD)/venv
 
 syms = $$($(NM) $(1) | awk '$$3 ~ /^(tohost|console|roi)$$/ { printf "+%s=%s ", $$3, $$1 }')
 
@@ -96,7 +97,7 @@ check = rm -f $(1).commit.log $(1).spike.log; mkfifo $(1).commit.log $(1).spike.
 	wait $$p; s=$$?; kill $$q 2>/dev/null; rm -f $(1).commit.log $(1).spike.log; \
 	cat $(1).sim.log; [ $$c = 0 ] && [ $$s = 0 ]
 
-.PHONY: run wave cmp tests bench negative lint synth clean
+.PHONY: run wave cmp stats tests bench negative lint synth suite plot clean
 .DELETE_ON_ERROR:
 
 run: $(SIM) $(ELF) $(HEX)
@@ -107,6 +108,22 @@ wave: $(SIM) $(ELF) $(HEX)
 
 cmp: $(SIM) $(ELF) $(HEX)
 	$(call check,$(BUILD)/sw/$(TEST))
+
+stats: $(SIM) $(ELF) $(HEX)
+	$(call sim,$(BUILD)/sw/$(TEST)) +stats=$(BUILD)/sw/$(TEST).$(CORE).json </dev/null
+
+suite:
+	python3 scripts/run_suite.py --cores $(CORE)
+
+plot: $(VENV)/bin/python
+	$(VENV)/bin/python scripts/plot.py results/A.csv $(BUILD)/plots
+
+$(VENV)/bin/python:
+	python3 -m venv $(VENV)
+	$(VENV)/bin/pip install -q matplotlib
+
+print-%:
+	@echo $($*)
 
 negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 	@fail=0; for t in $(NEG_TESTS); do \

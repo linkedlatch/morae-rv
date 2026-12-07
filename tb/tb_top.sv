@@ -24,6 +24,7 @@ module tb_top
   int unsigned max_cycles;
   int unsigned cycle;
   int          commitlog;
+  string       stats;
   int unsigned instret, roi_cycles, roi_instret, roi_start_cycle, roi_start_instret;
   logic        roi_seen;
 
@@ -113,6 +114,20 @@ module tb_top
     end
   endtask
 
+  task automatic write_stats();
+    int f;
+    if (stats == "") return;
+    f = $fopen(stats, "w");
+    $fwrite(f, "{\"cycles\": %0d, \"instret\": %0d, \"cpi\": %0.6f, \"roi\": ",
+            cycle, instret, real'(cycle) / real'(instret));
+    if (roi_seen)
+      $fwrite(f, "{\"cycles\": %0d, \"instret\": %0d, \"cpi\": %0.6f}}\n",
+              roi_cycles, roi_instret, real'(roi_cycles) / real'(roi_instret));
+    else
+      $fwrite(f, "null}\n");
+    $fclose(f);
+  endtask
+
   initial begin
     string path;
     if ($value$plusargs("commitlog=%s", path)) commitlog = $fopen(path, "w");
@@ -120,6 +135,7 @@ module tb_top
     has_console = $value$plusargs("console=%h", console);
     has_roi     = $value$plusargs("roi=%h", roi);
     if (!$value$plusargs("max_cycles=%d", max_cycles)) max_cycles = 100000;
+    if (!$value$plusargs("stats=%s", stats)) stats = "";
     if ($value$plusargs("trace=%s", path)) begin
       $dumpfile(path);
       $dumpvars(0, tb_top);
@@ -150,6 +166,7 @@ module tb_top
           if (commit[i].mem_wdata[31:0] == 32'd1) begin
             $display("PASS (%0d cycles, %0d instret)", cycle, instret);
             if (roi_seen) $display("ROI: %0d cycles, %0d instret", roi_cycles, roi_instret);
+            write_stats();
             $finish;
           end else begin
             $fatal(1, "FAIL: test %0d (pc=%016h)", commit[i].mem_wdata[31:0] >> 1, commit[i].pc_rdata);
