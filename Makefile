@@ -51,9 +51,12 @@ tohost = $$($(NM) $(1) | awk '$$3 == "tohost" { print $$1 }')
 
 # $(1): test path without extension
 sim   = $(SIM) +hex=$(1).hex +tohost=$(call tohost,$(1).elf)
-check = $(call sim,$(1)) +commitlog=$(1).commit.log </dev/null; s=$$?; \
-	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits $(1).elf 2>$(1).spike.log >/dev/null; \
-	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log && [ $$s = 0 ]
+check = rm -f $(1).commit.log $(1).spike.log; mkfifo $(1).commit.log $(1).spike.log; \
+	$(call sim,$(1)) +commitlog=$(1).commit.log </dev/null >$(1).sim.log 2>&1 & p=$$!; \
+	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits --log=$(1).spike.log $(1).elf >/dev/null 2>&1 & q=$$!; \
+	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log; c=$$?; \
+	wait $$p; s=$$?; kill $$q 2>/dev/null; rm -f $(1).commit.log $(1).spike.log; \
+	cat $(1).sim.log; [ $$c = 0 ] && [ $$s = 0 ]
 
 .PHONY: run wave cmp tests negative lint clean
 

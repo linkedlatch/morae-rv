@@ -88,9 +88,9 @@ module tb_top
 
   initial begin
     string path;
+    if ($value$plusargs("commitlog=%s", path)) commitlog = $fopen(path, "w");
     if (!$value$plusargs("tohost=%h", tohost)) $fatal(1, "missing +tohost=<addr>");
     if (!$value$plusargs("max_cycles=%d", max_cycles)) max_cycles = 100000;
-    if ($value$plusargs("commitlog=%s", path)) commitlog = $fopen(path, "w");
     if ($value$plusargs("trace=%s", path)) begin
       $dumpfile(path);
       $dumpvars(0, tb_top);
