@@ -47,14 +47,6 @@ package morae_pkg;
     OPC_SYSTEM    = 7'b1110011
   } opcode_t;
 
-  typedef enum logic [2:0] {
-    IMM_I,
-    IMM_S,
-    IMM_B,
-    IMM_U,
-    IMM_J
-  } imm_sel_t;
-
   typedef enum logic [1:0] {
     A_RS1,
     A_PC,
@@ -101,7 +93,7 @@ package morae_pkg;
     reg_addr_t rs2;
     reg_addr_t rd;
     logic      rd_write;
-    imm_sel_t  imm_sel;
+    word_t     imm;
     a_sel_t    a_sel;
     b_sel_t    b_sel;
     alu_op_t   alu_op;

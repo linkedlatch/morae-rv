@@ -26,7 +26,6 @@ module morae_sc_core
   ctrl_t ctrl;
 
   word_t rs1_data, rs2_data, rd_data;
-  word_t imm;
   word_t alu_a, alu_b, alu_y;
   word_t load_data;
   logic  branch_taken;
@@ -43,12 +42,6 @@ module morae_sc_core
   morae_decoder u_decoder (
     .inst,
     .ctrl
-  );
-
-  morae_imm_gen u_imm_gen (
-    .inst (inst[31:7]),
-    .sel  (ctrl.imm_sel),
-    .imm
   );
 
   morae_regfile u_regfile (
@@ -70,7 +63,7 @@ module morae_sc_core
     endcase
   end
 
-  assign alu_b = (ctrl.b_sel == B_IMM) ? imm : rs2_data;
+  assign alu_b = (ctrl.b_sel == B_IMM) ? ctrl.imm : rs2_data;
 
   morae_alu u_alu (
     .a  (alu_a),
@@ -87,7 +80,7 @@ module morae_sc_core
     .taken (branch_taken)
   );
 
-  assign pc_target = pc + imm;
+  assign pc_target = pc + ctrl.imm;
 
   always_comb begin
     unique case (ctrl.jump)

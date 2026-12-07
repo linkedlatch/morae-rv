@@ -11,6 +11,14 @@ module morae_decoder
   assign funct3 = inst[14:12];
   assign funct7 = inst[31:25];
 
+  word_t imm_i, imm_s, imm_b, imm_u, imm_j;
+
+  assign imm_i = {{(XLEN-12){inst[31]}}, inst[31:20]};
+  assign imm_s = {{(XLEN-12){inst[31]}}, inst[31:25], inst[11:7]};
+  assign imm_b = {{(XLEN-12){inst[31]}}, inst[7], inst[30:25], inst[11:8], 1'b0};
+  assign imm_u = {{(XLEN-32){inst[31]}}, inst[31:12], 12'b0};
+  assign imm_j = {{(XLEN-20){inst[31]}}, inst[19:12], inst[20], inst[30:21], 1'b0};
+
   function automatic alu_op_t alu_op_from_funct3(logic [2:0] f3, logic arith);
     unique case (f3)
       3'b000:  return arith ? ALU_SUB : ALU_ADD;
@@ -29,7 +37,7 @@ module morae_decoder
     ctrl.rs1          = inst[19:15];
     ctrl.rs2          = inst[24:20];
     ctrl.rd           = inst[11:7];
-    ctrl.imm_sel      = IMM_I;
+    ctrl.imm          = imm_i;
     ctrl.alu_op       = ALU_ADD;
     ctrl.a_sel        = A_RS1;
     ctrl.b_sel        = B_IMM;
@@ -79,12 +87,12 @@ module morae_decoder
         ctrl.rd_write = 1'b1;
       end
       OPC_LUI: begin
-        ctrl.imm_sel  = IMM_U;
+        ctrl.imm      = imm_u;
         ctrl.a_sel    = A_ZERO;
         ctrl.rd_write = 1'b1;
       end
       OPC_AUIPC: begin
-        ctrl.imm_sel  = IMM_U;
+        ctrl.imm      = imm_u;
         ctrl.a_sel    = A_PC;
         ctrl.rd_write = 1'b1;
       end
@@ -96,16 +104,16 @@ module morae_decoder
       end
       OPC_STORE: begin
         ctrl.illegal   = funct3[2];
-        ctrl.imm_sel   = IMM_S;
+        ctrl.imm       = imm_s;
         ctrl.mem_write = 1'b1;
       end
       OPC_BRANCH: begin
         ctrl.illegal = funct3[2:1] == 2'b01;
-        ctrl.imm_sel = IMM_B;
+        ctrl.imm     = imm_b;
         ctrl.jump    = JUMP_BRANCH;
       end
       OPC_JAL: begin
-        ctrl.imm_sel  = IMM_J;
+        ctrl.imm      = imm_j;
         ctrl.rd_write = 1'b1;
         ctrl.wb_sel   = WB_PC_SEQ;
         ctrl.jump     = JUMP_JAL;
