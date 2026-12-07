@@ -9,7 +9,7 @@ rtl/cores/sc/   single-cycle core (RV64IC + Zifencei)
 tb/             testbench and memory model
 sw/rt/          C runtime (crt0, console and measurement-region helpers)
 sw/tests/       own tests; negative/ holds failure-path tests
-sw/bench/       CoreMark and Embench ports (sources are submodules in sw/)
+sw/bench/       CoreMark, Embench and riscv-tests benchmark ports (sources are submodules in sw/)
 syn/            synthesis and timing scripts, memory timing model
 scripts/        commit log comparison, measurement suite, plots
 results/        measurement results (CSV)
@@ -30,7 +30,7 @@ make wave  TEST=smoke             # same, writing build/sw/smoke.fst
 make cmp   TEST=rv64ui/add        # run one program and compare its commits with Spike
 make tests                        # own tests and riscv-tests, each compared with Spike
 make negative                     # failure-path tests
-make bench                        # CoreMark and Embench, each compared with Spike
+make bench                        # CoreMark, Embench and riscv-tests benchmarks, each compared with Spike
 make run   TEST=bench/coremark    # one benchmark
 make lint
 make synth CORE=sc                # area, fmax and critical path
