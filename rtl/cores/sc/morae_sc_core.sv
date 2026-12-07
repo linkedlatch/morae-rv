@@ -16,7 +16,9 @@ module morae_sc_core
   input  xlen_t dmem_rdata,
 
   output logic  exc_illegal,
-  output logic  exc_mem_misaligned
+  output logic  exc_mem_misaligned,
+
+  output commit_t commit [1]
 );
 
   xlen_t pc, pc_next, pc_next_seq;
@@ -26,6 +28,7 @@ module morae_sc_core
   xlen_t rs1_data, rs2_data, rd_data;
   xlen_t alu_a, alu_b, alu_y;
   xlen_t load_data;
+  strb_t mem_rmask;
   logic  branch_taken;
 
   always_ff @(posedge clk or negedge rst_n) begin
@@ -91,6 +94,7 @@ module morae_sc_core
     .store_data   (rs2_data),
     .load_data,
     .misaligned   (exc_mem_misaligned),
+    .rmask        (mem_rmask),
     .dmem_addr,
     .dmem_re,
     .dmem_wdata,
@@ -108,5 +112,20 @@ module morae_sc_core
   end
 
   assign exc_illegal = ctrl.illegal;
+
+  always_comb begin
+    commit[0]           = '0;
+    commit[0].valid     = 1'b1;
+    commit[0].pc_rdata  = pc;
+    commit[0].insn      = inst;
+    if (ctrl.rd_write && ctrl.rd != '0) begin
+      commit[0].rd_addr  = ctrl.rd;
+      commit[0].rd_wdata = rd_data;
+    end
+    if (ctrl.mem_read || ctrl.mem_write) commit[0].mem_addr = dmem_addr;
+    commit[0].mem_rmask = mem_rmask;
+    commit[0].mem_wmask = dmem_wstrb;
+    if (ctrl.mem_write) commit[0].mem_wdata = dmem_wdata;
+  end
 
 endmodule

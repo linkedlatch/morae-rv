@@ -16,9 +16,12 @@ module tb_top
   logic  imem_fault, dmem_fault;
   inst_t inst;
 
+  commit_t commit [1];
+
   xlen_t       tohost;
   int unsigned max_cycles;
   int unsigned cycle;
+  int          commitlog;
 
   initial begin
     clk = 1'b0;
@@ -38,7 +41,8 @@ module tb_top
     .dmem_wstrb,
     .dmem_rdata,
     .exc_illegal,
-    .exc_mem_misaligned
+    .exc_mem_misaligned,
+    .commit
   );
 
   morae_mem #(
@@ -58,11 +62,32 @@ module tb_top
 
   assign inst = inst_t'(imem_rdata >> {imem_addr[2], 5'b0});
 
+  task automatic log_commit(commit_t c);
+    string s;
+    xlen_t wdata;
+    if (!c.valid || commitlog == 0) return;
+    s = $sformatf("core   0: 3 0x%016h (0x%08h)", c.pc_rdata, c.insn);
+    if (c.rd_addr != '0) s = {s, $sformatf(" x%0d 0x%016h", c.rd_addr, c.rd_wdata)};
+    if (c.mem_rmask != '0) s = {s, $sformatf(" mem 0x%016h", c.mem_addr)};
+    if (c.mem_wmask != '0) begin
+      wdata = c.mem_wdata >> {c.mem_addr[OFF_W-1:0], 3'b000};
+      unique case ($countones(c.mem_wmask))
+        1:       s = {s, $sformatf(" mem 0x%016h 0x%02h", c.mem_addr, wdata[7:0])};
+        2:       s = {s, $sformatf(" mem 0x%016h 0x%04h", c.mem_addr, wdata[15:0])};
+        4:       s = {s, $sformatf(" mem 0x%016h 0x%08h", c.mem_addr, wdata[31:0])};
+        default: s = {s, $sformatf(" mem 0x%016h 0x%016h", c.mem_addr, wdata)};
+      endcase
+    end
+    $fdisplay(commitlog, "%s", s);
+  endtask
+
   initial begin
+    string path;
     if (!$value$plusargs("tohost=%h", tohost)) $fatal(1, "missing +tohost=<addr>");
     if (!$value$plusargs("max_cycles=%d", max_cycles)) max_cycles = 100000;
-    if ($test$plusargs("trace")) begin
-      $dumpfile("build/wave.fst");
+    if ($value$plusargs("commitlog=%s", path)) commitlog = $fopen(path, "w");
+    if ($value$plusargs("trace=%s", path)) begin
+      $dumpfile(path);
       $dumpvars(0, tb_top);
     end
     rst_n = 1'b0;
@@ -83,12 +108,16 @@ module tb_top
       if (exc_mem_misaligned) $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if ((dmem_re || dmem_wstrb != '0) && dmem_fault)
         $fatal(1, "data access outside memory: pc=%016h addr=%016h", imem_addr, dmem_addr);
-      if (dmem_wstrb != '0 && dmem_addr == tohost) begin
-        if (dmem_wdata[31:0] == 32'd1) begin
-          $display("PASS (%0d cycles)", cycle);
-          $finish;
-        end else begin
-          $fatal(1, "FAIL: test %0d (pc=%016h)", dmem_wdata[31:0] >> 1, imem_addr);
+      foreach (commit[i]) begin
+        log_commit(commit[i]);
+        if (commit[i].valid && commit[i].mem_wmask != '0 && commit[i].mem_addr == tohost) begin
+          if (commitlog != 0) $fclose(commitlog);
+          if (commit[i].mem_wdata[31:0] == 32'd1) begin
+            $display("PASS (%0d cycles)", cycle);
+            $finish;
+          end else begin
+            $fatal(1, "FAIL: test %0d (pc=%016h)", commit[i].mem_wdata[31:0] >> 1, commit[i].pc_rdata);
+          end
         end
       end
       if (cycle >= max_cycles) $fatal(1, "TIMEOUT after %0d cycles (pc=%016h)", cycle, imem_addr);

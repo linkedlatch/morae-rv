@@ -99,4 +99,16 @@ package morae_pkg;
     logic       illegal;
   } ctrl_t;
 
+  typedef struct packed {
+    logic      valid;
+    xlen_t     pc_rdata;
+    inst_t     insn;
+    reg_addr_t rd_addr;
+    xlen_t     rd_wdata;
+    xlen_t     mem_addr;
+    strb_t     mem_rmask;
+    strb_t     mem_wmask;
+    xlen_t     mem_wdata;
+  } commit_t;
+
 endpackage

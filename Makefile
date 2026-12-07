@@ -41,15 +41,27 @@ RVT_ELFS     := $(RVT_TESTS:%=$(BUILD)/sw/%.elf)
 RVT_HEXES    := $(RVT_ELFS:.elf=.hex)
 MARCH_rv64ui := rv64i_zifencei
 
+SPIKE     ?= spike
+SPIKE_ISA := rv64i_zifencei
+
 tohost = $$($(NM) $(1) | awk '$$3 == "tohost" { print $$1 }')
 
-.PHONY: run wave negative riscv-tests lint clean
+# $(1): test path without extension
+sim   = $(SIM) +hex=$(1).hex +tohost=$(call tohost,$(1).elf)
+check = $(call sim,$(1)) +commitlog=$(1).commit.log </dev/null; s=$$?; \
+	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits $(1).elf 2>$(1).spike.log >/dev/null; \
+	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log && [ $$s = 0 ]
+
+.PHONY: run wave cmp negative riscv-tests lint clean
 
 run: $(SIM) $(ELF) $(HEX)
-	$(SIM) +hex=$(HEX) +tohost=$(call tohost,$(ELF))
+	$(call sim,$(BUILD)/sw/$(TEST))
 
 wave: $(SIM) $(ELF) $(HEX)
-	$(SIM) +hex=$(HEX) +tohost=$(call tohost,$(ELF)) +trace
+	$(call sim,$(BUILD)/sw/$(TEST)) +trace=$(BUILD)/sw/$(TEST).fst
+
+cmp: $(SIM) $(ELF) $(HEX)
+	$(call check,$(BUILD)/sw/$(TEST))
 
 negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 	@fail=0; for t in $(NEG_TESTS); do \
@@ -65,9 +77,7 @@ negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 
 riscv-tests: $(SIM) $(RVT_ELFS) $(RVT_HEXES)
 	@fail=0; for t in $(RVT_TESTS); do \
-		out=$$($(SIM) +hex=$(BUILD)/sw/$$t.hex \
-			+tohost=$(call tohost,$(BUILD)/sw/$$t.elf) 2>&1 </dev/null); \
-		if printf '%s\n' "$$out" | grep -q '^PASS'; then \
+		if out=$$($(call check,$(BUILD)/sw/$$t) 2>&1); then \
 			echo "ok   $$t"; \
 		else \
 			echo "FAIL $$t"; printf '%s\n' "$$out"; fail=1; \
