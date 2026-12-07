@@ -42,8 +42,8 @@ $(SIM): $(RTL) $(TB) Makefile
 		--top-module tb_top -Mdir $(BUILD)/$(CORE) $(RTL) $(TB)
 
 lint:
-	verilator --lint-only -Wall -GRESET_PC="64'h$(MEM_BASE:0x%=%)" \
-		--top-module morae_$(CORE)_core $(RTL)
+	verilator --lint-only -Wall --timing $(MEM_PARAMS) \
+		--top-module tb_top $(RTL) $(TB)
 
 $(ELF): sw/tests/$(TEST).S sw/link.ld Makefile
 	mkdir -p $(dir $@)

@@ -5,7 +5,7 @@ module tb_top
   parameter int    MEM_SIZE
 );
 
-  logic clk = 1'b0;
+  logic clk;
   logic rst_n;
 
   xlen_t imem_addr, imem_rdata;
@@ -18,8 +18,12 @@ module tb_top
 
   xlen_t       tohost;
   int unsigned max_cycles;
+  int unsigned cycle;
 
-  always #5 clk = ~clk;
+  initial begin
+    clk = 1'b0;
+    forever #5 clk = ~clk;
+  end
 
   morae_sc_core #(
     .RESET_PC (MEM_BASE)
@@ -66,26 +70,28 @@ module tb_top
     rst_n = 1'b1;
   end
 
-  int unsigned cycles = 0;
-
-  always @(posedge clk) begin
-    if (rst_n) begin
-      cycles <= cycles + 1;
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      cycle <= 1;
+    end else begin
+      cycle <= cycle + 1;
       if (imem_addr[1:0] != 2'b00) $fatal(1, "misaligned pc=%016h", imem_addr);
       if (imem_fault) $fatal(1, "fetch outside memory: pc=%016h", imem_addr);
+      if (inst == 32'h00000073) $fatal(1, "ecall: pc=%016h", imem_addr);
+      if (inst == 32'h00100073) $fatal(1, "ebreak: pc=%016h", imem_addr);
       if (exc_illegal) $fatal(1, "illegal instruction: pc=%016h inst=%08h", imem_addr, inst);
       if (exc_mem_misaligned) $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if ((dmem_re || dmem_wstrb != '0) && dmem_fault)
         $fatal(1, "data access outside memory: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if (dmem_wstrb != '0 && dmem_addr == tohost) begin
         if (dmem_wdata[31:0] == 32'd1) begin
-          $display("PASS (%0d cycles)", cycles);
+          $display("PASS (%0d cycles)", cycle);
           $finish;
         end else begin
           $fatal(1, "FAIL: test %0d (pc=%016h)", dmem_wdata[31:0] >> 1, imem_addr);
         end
       end
-      if (cycles >= max_cycles) $fatal(1, "TIMEOUT after %0d cycles (pc=%016h)", cycles, imem_addr);
+      if (cycle >= max_cycles) $fatal(1, "TIMEOUT after %0d cycles (pc=%016h)", cycle, imem_addr);
     end
   end
 

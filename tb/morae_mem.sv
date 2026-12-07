@@ -27,8 +27,7 @@ module morae_mem
   endfunction
 
   function automatic logic [AW-1:0] index(xlen_t addr);
-    xlen_t off = addr - BASE;
-    return off[AW+OFF_W-1:OFF_W];
+    return AW'((addr - BASE) >> OFF_W);
   endfunction
 
   initial begin
