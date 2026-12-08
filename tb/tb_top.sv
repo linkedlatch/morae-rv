@@ -40,7 +40,7 @@ module tb_top
     forever #5 clk = ~clk;
   end
 
-  morae_sc_core #(
+  morae_single_cycle_core #(
     .RESET_PC (MEM_BASE)
   ) u_core (
     .clk,

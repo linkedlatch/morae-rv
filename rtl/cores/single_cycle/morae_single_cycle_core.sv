@@ -1,4 +1,4 @@
-module morae_sc_core
+module morae_single_cycle_core
   import morae_pkg::*;
 #(
   parameter xlen_t RESET_PC

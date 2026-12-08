@@ -1,4 +1,4 @@
-CORE ?= sc
+CORE ?= single_cycle
 TEST ?= smoke
 
 RISCV_PREFIX ?= riscv64-unknown-elf-

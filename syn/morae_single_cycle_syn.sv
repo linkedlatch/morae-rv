@@ -1,4 +1,4 @@
-module morae_sc_syn
+module morae_single_cycle_syn
   import morae_pkg::*;
 #(
   parameter xlen_t RESET_PC
@@ -14,7 +14,7 @@ module morae_sc_syn
   logic  dmem_re;
   strb_t dmem_wstrb;
 
-  morae_sc_core #(
+  morae_single_cycle_core #(
     .RESET_PC (RESET_PC)
   ) u_core (
     .clk,

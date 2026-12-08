@@ -27,9 +27,9 @@ def tools():
     first = lambda *cmd: run(*cmd).splitlines()[0]
     return "; ".join([
         first("verilator", "--version").split(" rev")[0],
-        first(var("CC", "sc"), "--version"),
+        first(var("CC", "single_cycle"), "--version"),
         first("yosys", "-V").split(" (")[0],
-        "OpenSTA " + first(var("STA", "sc"), "-version"),
+        "OpenSTA " + first(var("STA", "single_cycle"), "-version"),
     ])
 
 
@@ -44,15 +44,15 @@ def bench_stats(core, bench):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cores", nargs="+", default=["sc"])
+    ap.add_argument("--cores", nargs="+", default=["single_cycle"])
     ap.add_argument("--set", default="A")
     ap.add_argument("-o", "--out", default=None)
     ap.add_argument("-j", "--jobs", type=int, default=8)
     args = ap.parse_args()
 
-    march = var("BENCH_MARCH", "sc")
-    cflags = var("BENCH_CFLAGS", "sc")
-    benches = var("BENCHES", "sc").split()
+    march = var("BENCH_MARCH", "single_cycle")
+    cflags = var("BENCH_CFLAGS", "single_cycle")
+    benches = var("BENCHES", "single_cycle").split()
     git = run("git", "rev-parse", "--short", "HEAD").strip()
     dirty = int(bool(run("git", "status", "--porcelain", "--untracked-files=no").strip()))
     common = {"set": args.set, "march": march, "cflags": cflags, "params": "",
