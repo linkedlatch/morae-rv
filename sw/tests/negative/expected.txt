@@ -14,6 +14,7 @@ ebreak ebreak: pc=0000000080000010 inst=00100073
 ecall ecall: pc=0000000080000010
 fail FAIL: test 3 (pc=0000000080000014)
 fetch_fault fetch outside memory: pc=0000000000001000
+jump_misaligned misaligned jump target: pc=000000008000001c
 misaligned misaligned access: pc=0000000080000010 addr=000000008000001a
 misc_mem_bad illegal instruction: pc=0000000080000010 inst=0000300f
 mul illegal instruction: pc=0000000080000010 inst=02208033

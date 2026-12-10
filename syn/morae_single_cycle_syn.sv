@@ -1,10 +1,12 @@
 module morae_single_cycle_syn
   import morae_pkg::*;
 #(
-  parameter xlen_t ResetVector
+  parameter xlen_t ResetVector,
+  parameter bit    ExtC
 ) (
   input  logic clk_i,
   input  logic rst_ni,
+  output logic exc_instr_misaligned_o,
   output logic exc_illegal_instr_o,
   output logic exc_load_misaligned_o,
   output logic exc_store_misaligned_o
@@ -16,7 +18,8 @@ module morae_single_cycle_syn
   strb_t  dmem_wstrb;
 
   morae_single_cycle_core #(
-    .ResetVector (ResetVector)
+    .ResetVector (ResetVector),
+    .ExtC        (ExtC)
   ) u_core (
     .clk_i,
     .rst_ni,
@@ -27,6 +30,7 @@ module morae_single_cycle_syn
     .dmem_wdata_o (dmem_wdata),
     .dmem_wstrb_o (dmem_wstrb),
     .dmem_rdata_i (dmem_rdata),
+    .exc_instr_misaligned_o,
     .exc_illegal_instr_o,
     .exc_load_misaligned_o,
     .exc_store_misaligned_o

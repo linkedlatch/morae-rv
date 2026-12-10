@@ -2,7 +2,8 @@ module tb_top
   import morae_pkg::*;
 #(
   parameter xlen_t MemBase,
-  parameter int    MemSizeBytes
+  parameter int    MemSizeBytes,
+  parameter bit    ExtC
 );
 
   logic clk;
@@ -13,7 +14,7 @@ module tb_top
   xlen_t  dmem_addr, dmem_wdata, dmem_rdata;
   logic   dmem_re;
   strb_t  dmem_wstrb;
-  logic   exc_illegal_instr, exc_load_misaligned, exc_store_misaligned;
+  logic   exc_instr_misaligned, exc_illegal_instr, exc_load_misaligned, exc_store_misaligned;
   logic   imem_fault, dmem_fault;
   instr_t instr;
 
@@ -41,7 +42,8 @@ module tb_top
   end
 
   morae_single_cycle_core #(
-    .ResetVector (MemBase)
+    .ResetVector (MemBase),
+    .ExtC        (ExtC)
   ) u_core (
     .clk_i                  (clk),
     .rst_ni                 (rst_n),
@@ -53,6 +55,7 @@ module tb_top
     .dmem_wstrb_o           (dmem_wstrb),
     .dmem_rdata_i           (dmem_rdata),
     .rvfi                   (rvfi),
+    .exc_instr_misaligned_o (exc_instr_misaligned),
     .exc_illegal_instr_o    (exc_illegal_instr),
     .exc_load_misaligned_o  (exc_load_misaligned),
     .exc_store_misaligned_o (exc_store_misaligned)
@@ -158,6 +161,8 @@ module tb_top
         $fatal(1, "ebreak: pc=%016h inst=%s", imem_addr, instr_str(instr));
       if (exc_illegal_instr)
         $fatal(1, "illegal instruction: pc=%016h inst=%s", imem_addr, instr_str(instr));
+      if (exc_instr_misaligned)
+        $fatal(1, "misaligned jump target: pc=%016h", imem_addr);
       if (exc_load_misaligned || exc_store_misaligned)
         $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if ((dmem_re || dmem_wstrb != '0) && dmem_fault)

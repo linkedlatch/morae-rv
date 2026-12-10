@@ -8,7 +8,9 @@ set out    $::env(OUT)
 read_liberty -lib $lib
 read_liberty -lib $memlib
 read_verilog $out/rtl.v
-hierarchy -check -top $top -chparam ResetVector $::env(RESET_VECTOR)
+set chparams [list -chparam ResetVector $::env(RESET_VECTOR)]
+foreach p $::env(EXT_PARAMS) { lappend chparams -chparam {*}[split $p =] }
+hierarchy -check -top $top {*}$chparams
 synth -top $top -flatten
 dfflibmap -liberty $lib
 abc -liberty $lib -script syn/abc.script

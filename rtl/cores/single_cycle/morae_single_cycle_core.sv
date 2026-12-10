@@ -1,7 +1,8 @@
 module morae_single_cycle_core
   import morae_pkg::*;
 #(
-  parameter xlen_t ResetVector
+  parameter xlen_t ResetVector,
+  parameter bit    ExtC
 ) (
   input  logic   clk_i,
   input  logic   rst_ni,
@@ -19,6 +20,7 @@ module morae_single_cycle_core
   output rvfi_t  rvfi [1],
 `endif
 
+  output logic   exc_instr_misaligned_o,
   output logic   exc_illegal_instr_o,
   output logic   exc_load_misaligned_o,
   output logic   exc_store_misaligned_o
@@ -32,7 +34,7 @@ module morae_single_cycle_core
   xlen_t  rs1_data, rs2_data, rd_data;
   xlen_t  alu_operand_a, alu_operand_b, alu_result;
   xlen_t  load_data;
-  logic   branch_taken;
+  logic   branch_taken, pc_redirect;
 `ifdef RVFI
   strb_t  mem_rmask;
 `endif
@@ -46,11 +48,16 @@ module morae_single_cycle_core
   assign instr       = imem_rdata_i;
   assign pc_next_seq = pc_q + (compressed ? 2 : 4);
 
-  morae_rvc_expander u_rvc_expander (
-    .instr_i          (instr),
-    .instr_expanded_o (instr_expanded),
-    .compressed_o     (compressed)
-  );
+  if (ExtC) begin : gen_rvc_expander
+    morae_rvc_expander u_rvc_expander (
+      .instr_i          (instr),
+      .instr_expanded_o (instr_expanded),
+      .compressed_o     (compressed)
+    );
+  end else begin : gen_no_rvc_expander
+    assign instr_expanded = instr;
+    assign compressed     = 1'b0;
+  end
 
   morae_decoder u_decoder (
     .instr_i (instr_expanded),
@@ -94,8 +101,8 @@ module morae_single_cycle_core
     .taken_o     (branch_taken)
   );
 
-  assign pc_d = (ctrl.jump || (ctrl.branch && branch_taken))
-              ? {alu_result[XLEN-1:1], 1'b0} : pc_next_seq;
+  assign pc_redirect = ctrl.jump || (ctrl.branch && branch_taken);
+  assign pc_d        = pc_redirect ? {alu_result[XLEN-1:1], 1'b0} : pc_next_seq;
 
   morae_lsu u_lsu (
     .addr_i             (alu_result),
@@ -126,7 +133,8 @@ module morae_single_cycle_core
     endcase
   end
 
-  assign exc_illegal_instr_o = ctrl.illegal_instr;
+  assign exc_instr_misaligned_o = !ExtC && pc_redirect && alu_result[1];
+  assign exc_illegal_instr_o    = ctrl.illegal_instr;
 
 `ifdef RVFI
   always_comb begin

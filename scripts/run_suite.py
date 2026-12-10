@@ -39,7 +39,7 @@ def sha(path):
 
 def bench_stats(core, bench):
     make(f"CORE={core}", "stats", f"TEST=bench/{bench}")
-    return json.loads(Path(f"build/sw/bench/{bench}.{core}.json").read_text())
+    return json.loads(Path(f"{var('SW', core)}/bench/{bench}.{core}.json").read_text())
 
 
 def main():
@@ -55,13 +55,13 @@ def main():
     benches = var("BENCHES", "single_cycle").split()
     git_rev = run("git", "rev-parse", "--short", "HEAD").strip()
     dirty = int(bool(run("git", "status", "--porcelain", "--untracked-files=no").strip()))
-    common = {"set": args.set, "march": march, "cflags": cflags, "params": "",
+    common = {"set": args.set, "march": march, "cflags": cflags, "params": var("VARIANT", "single_cycle"),
               "git": git_rev, "dirty": dirty, "tools": tools()}
 
     rows = []
     for core in args.cores:
         make(f"CORE={core}", "synth")
-        syn_dir = Path(f"build/syn/{core}")
+        syn_dir = Path(var("SYN_DIR", core))
         timing = json.loads((syn_dir / "timing.json").read_text())
         area = next(iter(json.loads((syn_dir / "area.json").read_text())["modules"].values()))
         fmax = timing["fmax_mhz"]
@@ -98,7 +98,7 @@ def main():
                 "roi_cpi": roi["cpi"],
                 "roi_time_us": round(time_us, 3),
             }
-            bin_sha = sha(f"build/sw/bench/{bench}.elf")
+            bin_sha = sha(f"{var('SW', core)}/bench/{bench}.elf")
             for metric, value in metrics.items():
                 rows.append({**common, "core": core, "bench": bench, "metric": metric,
                              "value": value, "bin_sha": bin_sha})
