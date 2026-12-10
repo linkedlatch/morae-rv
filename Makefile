@@ -18,7 +18,7 @@ RTL   := $(PKG) $(filter-out $(PKG),$(wildcard rtl/common/*.sv)) $(wildcard rtl/
 TB    := tb/morae_mem.sv tb/tb_top.sv
 SIM   := $(BUILD)/$(CORE)/Vtb_top
 
-MEM_PARAMS := -GMEM_BASE="64'h$(MEM_BASE:0x%=%)" -GMEM_SIZE="32'h$(MEM_SIZE:0x%=%)"
+MEM_PARAMS := -GMemBase="64'h$(MEM_BASE:0x%=%)" -GMemSizeBytes="32'h$(MEM_SIZE:0x%=%)"
 
 # Homebrew (Apple Silicon) headers/libs are not on the default compiler path.
 BREW_PREFIX := $(shell brew --prefix 2>/dev/null)
@@ -48,14 +48,14 @@ TEST_HEXES := $(TEST_ELFS:.elf=.hex)
 RT_DIR        := sw/rt
 CM_DIR        := sw/coremark
 EMB_DIR       := sw/embench-iot
-RVB_DIR       := sw/riscv-tests/benchmarks
+RVT_BENCH_DIR := sw/riscv-tests/benchmarks
 BENCH_MARCH   := rv64ic
 BENCH_CFLAGS  := -O2
 CM_ITERATIONS ?= 1
 EMBENCH       := aha-mont64 crc32 huffbench matmult-int nettle-aes nettle-sha256 nsichneu \
                  picojpeg qrduino sglib-combined slre statemate ud
-RVBENCH       := median qsort rsort towers vvadd memcpy multiply dhrystone
-BENCHES       := coremark $(EMBENCH) $(RVBENCH)
+RVT_BENCHES   := median qsort rsort towers vvadd memcpy multiply dhrystone
+BENCHES       := coremark $(EMBENCH) $(RVT_BENCHES)
 BENCH_ELFS    := $(BENCHES:%=$(BUILD)/sw/bench/%.elf)
 BENCH_HEXES   := $(BENCH_ELFS:.elf=.hex)
 BENCH_LIBDIRS := $(dir $(shell $(CC) -march=rv64imac -mabi=$(MABI) -print-libgcc-file-name) \
@@ -67,7 +67,7 @@ BENCH_LIBS    := $(BENCH_LIBDIRS:%=-L%) -lc -lgcc
 CM_SRCS       := $(addprefix $(CM_DIR)/,core_list_join.c core_main.c core_matrix.c core_state.c core_util.c) \
                  sw/bench/coremark/core_portme.c
 EMB_SRCS      := $(EMB_DIR)/support/main.c $(EMB_DIR)/support/beebsc.c sw/bench/embench/boardsupport.c
-RVB_CFLAGS    := -std=gnu99 -DPREALLOCATE=1 -Wno-implicit-int -Wno-implicit-function-declaration
+RVT_BENCH_CFLAGS := -std=gnu99 -DPREALLOCATE=1 -Wno-implicit-int -Wno-implicit-function-declaration
 RT_SRCS       := $(RT_DIR)/crt0.S $(RT_DIR)/lib.c $(RT_DIR)/printf.c
 RT_DEPS       := $(RT_SRCS) $(RT_DIR)/morae.h sw/link.ld Makefile
 
@@ -94,11 +94,11 @@ syms = $$($(NM) $(1) | awk '$$3 ~ /^(tohost|console|roi)$$/ { printf "+%s=%s ", 
 # $(1): test path without extension
 sim   = $(SIM) +hex=$(1).hex $(call syms,$(1).elf) +max_cycles=$(MAX_CYCLES)
 check = rm -f $(1).commit.log $(1).spike.log; mkfifo $(1).commit.log $(1).spike.log; \
-	$(call sim,$(1)) +commitlog=$(1).commit.log </dev/null >$(1).sim.log 2>&1 & p=$$!; \
-	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits --log=$(1).spike.log $(1).elf >/dev/null 2>&1 & q=$$!; \
-	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log; c=$$?; \
-	wait $$p; s=$$?; kill $$q 2>/dev/null; rm -f $(1).commit.log $(1).spike.log; \
-	cat $(1).sim.log; [ $$c = 0 ] && [ $$s = 0 ]
+	$(call sim,$(1)) +commitlog=$(1).commit.log </dev/null >$(1).sim.log 2>&1 & sim_pid=$$!; \
+	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits --log=$(1).spike.log $(1).elf >/dev/null 2>&1 & spike_pid=$$!; \
+	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log; cmp_rc=$$?; \
+	wait $$sim_pid; sim_rc=$$?; kill $$spike_pid 2>/dev/null; rm -f $(1).commit.log $(1).spike.log; \
+	cat $(1).sim.log; [ $$cmp_rc = 0 ] && [ $$sim_rc = 0 ]
 
 .PHONY: run wave cmp stats tests bench negative lint synth suite plot clean
 .DELETE_ON_ERROR:
@@ -161,12 +161,14 @@ bench: $(SIM) $(BENCH_ELFS) $(BENCH_HEXES)
 
 $(SIM): $(RTL) $(TB) Makefile
 	mkdir -p $(BUILD)/$(CORE)
-	verilator --binary --timing --trace-fst $(VFLAGS) $(MEM_PARAMS) \
+	verilator --binary --timing --trace-fst +define+RVFI $(VFLAGS) $(MEM_PARAMS) \
 		--top-module tb_top -Mdir $(BUILD)/$(CORE) $(RTL) $(TB)
 
 lint:
-	verilator --lint-only -Wall --timing $(MEM_PARAMS) \
+	verilator --lint-only -Wall --timing +define+RVFI $(MEM_PARAMS) \
 		--top-module tb_top $(RTL) $(TB)
+	verilator --lint-only -Wall -GResetVector="64'h$(MEM_BASE:0x%=%)" \
+		--top-module morae_$(CORE)_core $(RTL)
 
 synth: $(SYN_DIR)/timing.json
 	@cat $(SYN_DIR)/timing.json; grep "Chip area" $(SYN_DIR)/area.txt
@@ -182,7 +184,7 @@ $(SYN_DIR)/rtl.v: $(RTL) syn/$(SYN_TOP).sv Makefile
 	sv2v $(RTL) syn/$(SYN_TOP).sv > $@
 
 $(SYN_DIR)/netlist.v: $(SYN_DIR)/rtl.v $(LIB) $(MEM_LIB) syn/synth.tcl syn/abc.script
-	$(SYN_ENV) RESET_PC="64'h$(MEM_BASE:0x%=%)" yosys -q -l $(SYN_DIR)/yosys.log -c syn/synth.tcl
+	$(SYN_ENV) RESET_VECTOR="64'h$(MEM_BASE:0x%=%)" yosys -q -l $(SYN_DIR)/yosys.log -c syn/synth.tcl
 
 $(SYN_DIR)/timing.json: $(SYN_DIR)/netlist.v syn/sta.tcl
 	$(SYN_ENV) $(STA) -no_init -no_splash -exit syn/sta.tcl > $(SYN_DIR)/sta.log
@@ -209,11 +211,11 @@ $(BUILD)/sw/bench/coremark.elf: $(CM_SRCS) sw/bench/coremark/core_portme.h $(RT_
 	$(call isa_check,$@)
 
 .SECONDEXPANSION:
-$(RVBENCH:%=$(BUILD)/sw/bench/%.elf): $(BUILD)/sw/bench/%.elf: $$(wildcard $(RVB_DIR)/$$*/*.c) \
+$(RVT_BENCHES:%=$(BUILD)/sw/bench/%.elf): $(BUILD)/sw/bench/%.elf: $$(wildcard $(RVT_BENCH_DIR)/$$*/*.c) \
 		sw/bench/riscv-tests/port.c sw/bench/riscv-tests/encoding.h $(RT_DEPS)
 	mkdir -p $(dir $@)
-	$(BENCH_CC) $(RVB_CFLAGS) -I sw/bench/riscv-tests -I $(RVB_DIR)/common -I $(RVB_DIR)/$* \
-		-o $@ $(RT_SRCS) $(filter $(RVB_DIR)/% sw/bench/%.c,$^) $(BENCH_LIBS)
+	$(BENCH_CC) $(RVT_BENCH_CFLAGS) -I sw/bench/riscv-tests -I $(RVT_BENCH_DIR)/common -I $(RVT_BENCH_DIR)/$* \
+		-o $@ $(RT_SRCS) $(filter $(RVT_BENCH_DIR)/% sw/bench/%.c,$^) $(BENCH_LIBS)
 	$(call isa_check,$@)
 
 $(BUILD)/sw/bench/%.elf: $$(wildcard $(EMB_DIR)/src/$$*/*.c) $(EMB_SRCS) sw/bench/embench/boardsupport.h $(RT_DEPS)

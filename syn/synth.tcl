@@ -8,7 +8,7 @@ set out    $::env(OUT)
 read_liberty -lib $lib
 read_liberty -lib $memlib
 read_verilog $out/rtl.v
-hierarchy -check -top $top -chparam RESET_PC $::env(RESET_PC)
+hierarchy -check -top $top -chparam ResetVector $::env(RESET_VECTOR)
 synth -top $top -flatten
 dfflibmap -liberty $lib
 abc -liberty $lib -script syn/abc.script

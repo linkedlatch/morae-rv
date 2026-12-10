@@ -29,28 +29,28 @@ def main():
     dut = records(sys.argv[1])
     ref = records(sys.argv[2])
 
-    d = next(dut, None)
-    if d is None:
+    dut_rec = next(dut, None)
+    if dut_rec is None:
         sys.exit(f"no commits in {sys.argv[1]}")
-    r = next((r for r in ref if r[0] == d[0]), None)
-    if r is None:
-        sys.exit(f"pc 0x{d[0]:016x} not found in {sys.argv[2]}")
+    ref_rec = next((rec for rec in ref if rec[0] == dut_rec[0]), None)
+    if ref_rec is None:
+        sys.exit(f"pc 0x{dut_rec[0]:016x} not found in {sys.argv[2]}")
 
     prev = deque(maxlen=CONTEXT)
     n = 0
-    while d is not None:
-        if d != r:
+    while dut_rec is not None:
+        if dut_rec != ref_rec:
             print(f"mismatch at commit {n}")
             for p in prev:
                 print(f"     {fmt(p)}")
-            print(f"dut: {fmt(d)}")
-            print(f"ref: {fmt(r)}")
+            print(f"dut: {fmt(dut_rec)}")
+            print(f"ref: {fmt(ref_rec)}")
             sys.exit(1)
-        prev.append(d)
+        prev.append(dut_rec)
         n += 1
-        d = next(dut, None)
-        if d is not None:
-            r = next(ref, None)
+        dut_rec = next(dut, None)
+        if dut_rec is not None:
+            ref_rec = next(ref, None)
 
     print(f"match ({n} commits)")
 

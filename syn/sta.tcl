@@ -6,8 +6,8 @@ read_liberty $::env(MEM_LIB)
 read_verilog $out/netlist.v
 link_design $::env(TOP)
 
-create_clock -name clk -period $period [get_ports clk]
-set_input_delay 0 -clock clk [delete_from_list [all_inputs] [get_ports clk]]
+create_clock -name clk -period $period [get_ports clk_i]
+set_input_delay 0 -clock clk [delete_from_list [all_inputs] [get_ports clk_i]]
 set_output_delay 0 -clock clk [all_outputs]
 
 report_checks -path_delay max -group_path_count 1 -digits 3 > $out/timing.txt
