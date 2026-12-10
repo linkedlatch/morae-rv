@@ -1,5 +1,29 @@
-CORE ?= single_cycle
-TEST ?= smoke
+CORE    ?= single_cycle
+TEST    ?= smoke
+CONFIG  ?= sc_max
+DISABLE ?=
+
+# Extension groups in each configuration. DISABLE turns groups off for experiments.
+EXTS_sc_max := C
+
+ifeq ($(EXTS_$(CONFIG)),)
+$(error unknown CONFIG '$(CONFIG)')
+endif
+ifneq ($(filter-out $(EXTS_$(CONFIG)),$(DISABLE)),)
+$(error DISABLE must be in '$(EXTS_$(CONFIG))')
+endif
+
+EXTS    := $(filter-out $(DISABLE),$(EXTS_$(CONFIG)))
+empty   :=
+space   := $(empty) $(empty)
+NO_EXTS := $(subst $(space),,$(patsubst %,_no%,$(sort $(DISABLE))))
+VARIANT := $(CONFIG)$(NO_EXTS)
+
+# $(1): extension group, $(2): value when on, $(3): value when off
+if_ext = $(if $(filter $(1),$(EXTS)),$(2),$(3))
+
+ISA        := rv64i$(call if_ext,C,c)
+EXT_PARAMS := ExtC=$(call if_ext,C,1,0)
 
 RISCV_PREFIX ?= riscv64-unknown-elf-
 CC      := $(RISCV_PREFIX)gcc
@@ -13,10 +37,11 @@ MARCH    := rv64i
 MABI     := lp64
 
 BUILD := build
+SW    := $(BUILD)/sw/$(ISA)
 PKG   := rtl/common/morae_pkg.sv
 RTL   := $(PKG) $(filter-out $(PKG),$(wildcard rtl/common/*.sv)) $(wildcard rtl/cores/$(CORE)/*.sv)
 TB    := tb/morae_mem.sv tb/tb_top.sv
-SIM   := $(BUILD)/$(CORE)/Vtb_top
+SIM   := $(BUILD)/$(CORE)/$(VARIANT)/Vtb_top
 
 MEM_PARAMS := -GMemBase="64'h$(MEM_BASE:0x%=%)" -GMemSizeBytes="32'h$(MEM_SIZE:0x%=%)"
 
@@ -26,37 +51,39 @@ ifneq ($(BREW_PREFIX),)
 VFLAGS += -CFLAGS -I$(BREW_PREFIX)/include -LDFLAGS -L$(BREW_PREFIX)/lib
 endif
 
-ELF := $(BUILD)/sw/$(TEST).elf
-HEX := $(BUILD)/sw/$(TEST).hex
+ELF := $(SW)/$(TEST).elf
+HEX := $(SW)/$(TEST).hex
 
 NEG_DIR   := sw/tests/negative
-NEG_TESTS := $(basename $(notdir $(wildcard $(NEG_DIR)/*.S)))
-NEG_ELFS  := $(NEG_TESTS:%=$(BUILD)/sw/negative/%.elf)
+NEG_SKIP  := $(call if_ext,C,jump_misaligned,c_%)
+NEG_TESTS := $(filter-out $(NEG_SKIP),$(basename $(notdir $(wildcard $(NEG_DIR)/*.S))))
+NEG_ELFS  := $(NEG_TESTS:%=$(SW)/negative/%.elf)
 NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 
 RVT_DIR      := sw/riscv-tests/isa
-RVT_SUITES   ?= rv64ui rv64uc
+RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc)
 RVT_SKIP     := rv64ui/ma_data
 RVT_TESTS    := $(filter-out $(RVT_SKIP),$(foreach s,$(RVT_SUITES),$(patsubst $(RVT_DIR)/%.S,%,$(wildcard $(RVT_DIR)/$(s)/*.S))))
 MARCH_rv64ui := rv64i_zifencei
 MARCH_rv64uc := rv64ic
 
-TESTS      := $(basename $(notdir $(wildcard sw/tests/*.S))) $(RVT_TESTS)
-TEST_ELFS  := $(TESTS:%=$(BUILD)/sw/%.elf)
+OWN_SKIP   := $(call if_ext,C,,compressed)
+TESTS      := $(filter-out $(OWN_SKIP),$(basename $(notdir $(wildcard sw/tests/*.S)))) $(RVT_TESTS)
+TEST_ELFS  := $(TESTS:%=$(SW)/%.elf)
 TEST_HEXES := $(TEST_ELFS:.elf=.hex)
 
 RT_DIR        := sw/rt
 CM_DIR        := sw/coremark
 EMB_DIR       := sw/embench-iot
 RVT_BENCH_DIR := sw/riscv-tests/benchmarks
-BENCH_MARCH   := rv64ic
+BENCH_MARCH   := $(ISA)
 BENCH_CFLAGS  := -O2
 CM_ITERATIONS ?= 1
 EMBENCH       := aha-mont64 crc32 huffbench matmult-int nettle-aes nettle-sha256 nsichneu \
                  picojpeg qrduino sglib-combined slre statemate ud
 RVT_BENCHES   := median qsort rsort towers vvadd memcpy multiply dhrystone
 BENCHES       := coremark $(EMBENCH) $(RVT_BENCHES)
-BENCH_ELFS    := $(BENCHES:%=$(BUILD)/sw/bench/%.elf)
+BENCH_ELFS    := $(BENCHES:%=$(SW)/bench/%.elf)
 BENCH_HEXES   := $(BENCH_ELFS:.elf=.hex)
 BENCH_LIBDIRS := $(dir $(shell $(CC) -march=rv64imac -mabi=$(MABI) -print-libgcc-file-name) \
                        $(shell $(CC) -march=rv64imac -mabi=$(MABI) -print-file-name=libc.a))
@@ -71,11 +98,12 @@ RVT_BENCH_CFLAGS := -std=gnu99 -DPREALLOCATE=1 -Wno-implicit-int -Wno-implicit-f
 RT_SRCS       := $(RT_DIR)/crt0.S $(RT_DIR)/lib.c $(RT_DIR)/printf.c
 RT_DEPS       := $(RT_SRCS) $(RT_DIR)/morae.h sw/link.ld Makefile
 
-isa_check = $(OBJDUMP) -d $(1) | awk -F'\t' 'NF >= 3 { split($$3, m, " "); \
-	if (m[1] ~ /^(mul|div|rem|amo|lr\.|sc\.|csr|f)/ && m[1] !~ /^fence/) { print; bad = 1 } } END { exit bad }'
+isa_check = $(OBJDUMP) -d $(1) | awk -F'\t' 'NF >= 3 { split($$2, e, " "); split($$3, m, " "); \
+	if ((m[1] ~ /^(mul|div|rem|amo|lr\.|sc\.|csr|f)/ && m[1] !~ /^fence/) \
+		$(call if_ext,C,,|| length(e[1]) == 4)) { print; bad = 1 } } END { exit bad }'
 
 SPIKE      ?= spike
-SPIKE_ISA  := rv64ic_zifencei
+SPIKE_ISA  := $(ISA)_zifencei
 MAX_CYCLES ?= 100000000
 
 STA        ?= sta
@@ -84,7 +112,7 @@ LIB_SHA    := 8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1
 LIB        := $(BUILD)/lib/NangateOpenCellLibrary_typical.lib
 MEM_LIB    := syn/morae_mem.lib
 SYN_TOP    := morae_$(CORE)_syn
-SYN_DIR    := $(BUILD)/syn/$(CORE)
+SYN_DIR    := $(BUILD)/syn/$(CORE)/$(VARIANT)
 STA_PERIOD := 10
 SYN_ENV     = LIB=$(LIB) MEM_LIB=$(MEM_LIB) TOP=$(SYN_TOP) OUT=$(SYN_DIR) PERIOD=$(STA_PERIOD)
 VENV       := $(BUILD)/venv
@@ -104,19 +132,19 @@ check = rm -f $(1).commit.log $(1).spike.log; mkfifo $(1).commit.log $(1).spike.
 .DELETE_ON_ERROR:
 
 run: $(SIM) $(ELF) $(HEX)
-	$(call sim,$(BUILD)/sw/$(TEST))
+	$(call sim,$(SW)/$(TEST))
 
 wave: $(SIM) $(ELF) $(HEX)
-	$(call sim,$(BUILD)/sw/$(TEST)) +trace=$(BUILD)/sw/$(TEST).fst
+	$(call sim,$(SW)/$(TEST)) +trace=$(SW)/$(TEST).fst
 
 cmp: $(SIM) $(ELF) $(HEX)
-	$(call check,$(BUILD)/sw/$(TEST))
+	$(call check,$(SW)/$(TEST))
 
 stats: $(SIM) $(ELF) $(HEX)
-	$(call sim,$(BUILD)/sw/$(TEST)) +stats=$(BUILD)/sw/$(TEST).$(CORE).json </dev/null
+	$(call sim,$(SW)/$(TEST)) +stats=$(SW)/$(TEST).$(CORE).json </dev/null
 
 suite:
-	python3 scripts/run_suite.py --cores $(CORE)
+	python3 scripts/run_suite.py --cores $(CORE) --set A$(NO_EXTS)
 
 plot: $(VENV)/bin/python
 	$(VENV)/bin/python scripts/plot.py results/A.csv $(BUILD)/plots
@@ -131,8 +159,8 @@ print-%:
 negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 	@fail=0; for t in $(NEG_TESTS); do \
 		exp=$$(sed -n "s/^$$t //p" $(NEG_DIR)/expected.txt); \
-		out=$$($(SIM) +hex=$(BUILD)/sw/negative/$$t.hex \
-			$(call syms,$(BUILD)/sw/negative/$$t.elf) +max_cycles=50 2>&1 </dev/null); \
+		out=$$($(SIM) +hex=$(SW)/negative/$$t.hex \
+			$(call syms,$(SW)/negative/$$t.elf) +max_cycles=50 2>&1 </dev/null); \
 		if [ -n "$$exp" ] && printf '%s\n' "$$out" | grep -qF -- "$$exp"; then \
 			echo "ok   $$t"; \
 		else \
@@ -142,7 +170,7 @@ negative: $(SIM) $(NEG_ELFS) $(NEG_HEXES)
 
 tests: $(SIM) $(TEST_ELFS) $(TEST_HEXES)
 	@fail=0; for t in $(TESTS); do \
-		if out=$$($(call check,$(BUILD)/sw/$$t) 2>&1); then \
+		if out=$$($(call check,$(SW)/$$t) 2>&1); then \
 			echo "ok   $$t"; \
 		else \
 			echo "FAIL $$t"; printf '%s\n' "$$out"; fail=1; \
@@ -152,7 +180,7 @@ tests: $(SIM) $(TEST_ELFS) $(TEST_HEXES)
 bench: $(SIM) $(BENCH_ELFS) $(BENCH_HEXES)
 	@fail=0; for t in $(BENCHES); do \
 		case $$t in coremark) exp='Correct operation validated';; *) exp=PASS;; esac; \
-		if out=$$($(call check,$(BUILD)/sw/bench/$$t) 2>&1) && printf '%s\n' "$$out" | grep -qF -- "$$exp"; then \
+		if out=$$($(call check,$(SW)/bench/$$t) 2>&1) && printf '%s\n' "$$out" | grep -qF -- "$$exp"; then \
 			echo "ok   $$t: $$(printf '%s\n' "$$out" | grep '^ROI')"; \
 		else \
 			echo "FAIL $$t"; printf '%s\n' "$$out" | tail -20; fail=1; \
@@ -160,14 +188,14 @@ bench: $(SIM) $(BENCH_ELFS) $(BENCH_HEXES)
 	done; exit $$fail
 
 $(SIM): $(RTL) $(TB) Makefile
-	mkdir -p $(BUILD)/$(CORE)
-	verilator --binary --timing --trace-fst +define+RVFI $(VFLAGS) $(MEM_PARAMS) \
-		--top-module tb_top -Mdir $(BUILD)/$(CORE) $(RTL) $(TB)
+	mkdir -p $(dir $@)
+	verilator --binary --timing --trace-fst +define+RVFI $(VFLAGS) $(MEM_PARAMS) $(EXT_PARAMS:%=-G%) \
+		--top-module tb_top -Mdir $(dir $@) $(RTL) $(TB)
 
 lint:
-	verilator --lint-only -Wall --timing +define+RVFI $(MEM_PARAMS) \
+	verilator --lint-only -Wall --timing +define+RVFI $(MEM_PARAMS) $(EXT_PARAMS:%=-G%) \
 		--top-module tb_top $(RTL) $(TB)
-	verilator --lint-only -Wall -GResetVector="64'h$(MEM_BASE:0x%=%)" \
+	verilator --lint-only -Wall -GResetVector="64'h$(MEM_BASE:0x%=%)" $(EXT_PARAMS:%=-G%) \
 		--top-module morae_$(CORE)_core $(RTL)
 
 synth: $(SYN_DIR)/timing.json
@@ -184,47 +212,47 @@ $(SYN_DIR)/rtl.v: $(RTL) syn/$(SYN_TOP).sv Makefile
 	sv2v $(RTL) syn/$(SYN_TOP).sv > $@
 
 $(SYN_DIR)/netlist.v: $(SYN_DIR)/rtl.v $(LIB) $(MEM_LIB) syn/synth.tcl syn/abc.script
-	$(SYN_ENV) RESET_VECTOR="64'h$(MEM_BASE:0x%=%)" yosys -q -l $(SYN_DIR)/yosys.log -c syn/synth.tcl
+	$(SYN_ENV) RESET_VECTOR="64'h$(MEM_BASE:0x%=%)" EXT_PARAMS="$(EXT_PARAMS)" yosys -q -l $(SYN_DIR)/yosys.log -c syn/synth.tcl
 
 $(SYN_DIR)/timing.json: $(SYN_DIR)/netlist.v syn/sta.tcl
 	$(SYN_ENV) $(STA) -no_init -no_splash -exit syn/sta.tcl > $(SYN_DIR)/sta.log
 
 $(NEG_ELFS): $(NEG_DIR)/common.h
 
-$(BUILD)/sw/%.elf: sw/tests/%.S sw/link.ld Makefile
+$(SW)/%.elf: sw/tests/%.S sw/link.ld Makefile
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
 
-$(BUILD)/sw/rv64%.elf: $(RVT_DIR)/rv64%.S sw/env/riscv_test.h sw/link.ld Makefile
+$(SW)/rv64%.elf: $(RVT_DIR)/rv64%.S sw/env/riscv_test.h sw/link.ld Makefile
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH_$(patsubst %/,%,$(dir rv64$*))) -mabi=$(MABI) -mcmodel=medany -nostdlib \
 		-I sw/env -I $(RVT_DIR)/macros/scalar \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
 
-$(BUILD)/sw/bench/coremark.elf: $(CM_SRCS) sw/bench/coremark/core_portme.h $(RT_DEPS)
+$(SW)/bench/coremark.elf: $(CM_SRCS) sw/bench/coremark/core_portme.h $(RT_DEPS)
 	mkdir -p $(dir $@)
 	$(BENCH_CC) -I sw/bench/coremark -I $(CM_DIR) -DITERATIONS=$(CM_ITERATIONS) -DFLAGS_STR='"$(BENCH_CFLAGS)"' \
 		-o $@ $(RT_SRCS) $(CM_SRCS) $(BENCH_LIBS)
 	$(call isa_check,$@)
 
 .SECONDEXPANSION:
-$(RVT_BENCHES:%=$(BUILD)/sw/bench/%.elf): $(BUILD)/sw/bench/%.elf: $$(wildcard $(RVT_BENCH_DIR)/$$*/*.c) \
+$(RVT_BENCHES:%=$(SW)/bench/%.elf): $(SW)/bench/%.elf: $$(wildcard $(RVT_BENCH_DIR)/$$*/*.c) \
 		sw/bench/riscv-tests/port.c sw/bench/riscv-tests/encoding.h $(RT_DEPS)
 	mkdir -p $(dir $@)
 	$(BENCH_CC) $(RVT_BENCH_CFLAGS) -I sw/bench/riscv-tests -I $(RVT_BENCH_DIR)/common -I $(RVT_BENCH_DIR)/$* \
 		-o $@ $(RT_SRCS) $(filter $(RVT_BENCH_DIR)/% sw/bench/%.c,$^) $(BENCH_LIBS)
 	$(call isa_check,$@)
 
-$(BUILD)/sw/bench/%.elf: $$(wildcard $(EMB_DIR)/src/$$*/*.c) $(EMB_SRCS) sw/bench/embench/boardsupport.h $(RT_DEPS)
+$(SW)/bench/%.elf: $$(wildcard $(EMB_DIR)/src/$$*/*.c) $(EMB_SRCS) sw/bench/embench/boardsupport.h $(RT_DEPS)
 	mkdir -p $(dir $@)
 	$(BENCH_CC) -DHAVE_BOARDSUPPORT_H -I sw/bench/embench -I $(EMB_DIR)/support -I $(EMB_DIR)/src/$* \
 		-o $@ $(RT_SRCS) $(filter $(EMB_DIR)/% sw/bench/%.c,$^) $(BENCH_LIBS)
 	$(call isa_check,$@)
 
-$(BUILD)/sw/%.hex: $(BUILD)/sw/%.elf
+$(SW)/%.hex: $(SW)/%.elf
 	$(OBJCOPY) -O verilog --verilog-data-width 8 --change-addresses -$(MEM_BASE) $< $@
 
 clean:

@@ -26,7 +26,7 @@ Clone with `git clone --recursive`, or run `git submodule update --init` after c
 
 ```
 make run   TEST=smoke             # run sw/tests/smoke.S
-make wave  TEST=smoke             # same, writing build/sw/smoke.fst
+make wave  TEST=smoke             # same, writing build/sw/rv64ic/smoke.fst
 make cmp   TEST=rv64ui/add        # run one program and compare its commits with Spike
 make tests                        # own tests and riscv-tests, each compared with Spike
 make negative                     # failure-path tests
@@ -37,6 +37,11 @@ make synth CORE=single_cycle      # area, fmax and critical path
 make suite CORE=single_cycle      # synthesis + benchmarks -> table and results/A.csv
 make plot                         # charts from results/A.csv into build/plots
 ```
+
+`CONFIG` picks the extensions for the RTL, compiler, Spike and test list. The only
+configuration so far is `sc_max` (default). `DISABLE` turns extension groups off for
+experiments, for example `make tests DISABLE=C`. Benchmarks need C because the
+toolchain's rv64 libraries contain compressed code.
 
 Programs are linked at `0x8000_0000`. The testbench watches the commit stream:
 a store to `tohost` ends the run (1 = pass, `(n << 1) | 1` = fail with code n),
