@@ -26,7 +26,7 @@ module morae_single_cycle_core
   output logic   exc_store_misaligned_o
 );
 
-  xlen_t  pc_q, pc_d, pc_next_seq;
+  xlen_t  pc_q, pc_d, pc_next_seq, pc_target;
   instr_t instr, instr_expanded;
   logic   compressed;
   ctrl_t  ctrl;
@@ -34,7 +34,7 @@ module morae_single_cycle_core
   xlen_t  rs1_data, rs2_data, rd_data;
   xlen_t  alu_operand_a, alu_operand_b, alu_result;
   xlen_t  load_data;
-  logic   branch_taken, pc_redirect;
+  logic   branch_taken, pc_target_taken;
 `ifdef RVFI
   strb_t  mem_rmask;
 `endif
@@ -101,8 +101,9 @@ module morae_single_cycle_core
     .taken_o     (branch_taken)
   );
 
-  assign pc_redirect = ctrl.jump || (ctrl.branch && branch_taken);
-  assign pc_d        = pc_redirect ? {alu_result[XLEN-1:1], 1'b0} : pc_next_seq;
+  assign pc_target       = {alu_result[XLEN-1:1], 1'b0};
+  assign pc_target_taken = ctrl.jump || (ctrl.branch && branch_taken);
+  assign pc_d            = pc_target_taken ? pc_target : pc_next_seq;
 
   morae_lsu u_lsu (
     .addr_i             (alu_result),
@@ -133,7 +134,7 @@ module morae_single_cycle_core
     endcase
   end
 
-  assign exc_instr_misaligned_o = !ExtC && pc_redirect && alu_result[1];
+  assign exc_instr_misaligned_o = !ExtC && pc_target_taken && pc_target[1];
   assign exc_illegal_instr_o    = ctrl.illegal_instr;
 
 `ifdef RVFI
