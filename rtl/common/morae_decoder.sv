@@ -5,9 +5,11 @@ module morae_decoder
   output ctrl_t  ctrl_o
 );
 
+  opcode_e    opcode;
   logic [2:0] funct3;
   logic [6:0] funct7;
 
+  assign opcode = opcode_e'(instr_i[6:0]);
   assign funct3 = instr_i[14:12];
   assign funct7 = instr_i[31:25];
 
@@ -33,7 +35,7 @@ module morae_decoder
     ctrl_o.mem_unsigned = funct3[2];
     ctrl_o.rd_data_sel  = RD_DATA_ALU;
 
-    unique case (instr_i[6:0])
+    unique case (opcode)
       OPCODE_OP: begin
         ctrl_o.alu_b_sel = ALU_B_RS2;
         ctrl_o.rd_write  = 1'b1;

@@ -29,7 +29,11 @@ module morae_rvc_expander
     return {imm[20], imm[10:1], imm[11], imm[19:12], rd, OPCODE_JAL};
   endfunction
 
+  logic [1:0] op;
   logic [2:0] funct3;
+  logic [3:0] cr_funct4;
+  logic [5:0] ca_funct6;
+  logic [1:0] ca_funct2, cb_funct2;
   reg_addr_t  rd_rs1, rs2, rs1p_rdp, rdp_rs2p;
   logic [5:0] imm6;
 
@@ -41,12 +45,17 @@ module morae_rvc_expander
 
   assign compressed_o = instr_i[1:0] != 2'b11;
 
-  assign funct3   = instr_i[15:13];
-  assign rd_rs1   = instr_i[11:7];
-  assign rs2      = instr_i[6:2];
-  assign rs1p_rdp = {2'b01, instr_i[9:7]};
-  assign rdp_rs2p = {2'b01, instr_i[4:2]};
-  assign imm6     = {instr_i[12], instr_i[6:2]};
+  assign op        = instr_i[1:0];
+  assign funct3    = instr_i[15:13];
+  assign cr_funct4 = instr_i[15:12];
+  assign ca_funct6 = instr_i[15:10];
+  assign ca_funct2 = instr_i[6:5];
+  assign cb_funct2 = instr_i[11:10];
+  assign rd_rs1    = instr_i[11:7];
+  assign rs2       = instr_i[6:2];
+  assign rs1p_rdp  = {2'b01, instr_i[9:7]};
+  assign rdp_rs2p  = {2'b01, instr_i[4:2]};
+  assign imm6      = {instr_i[12], instr_i[6:2]};
 
   assign ci_imm          = {{6{imm6[5]}}, imm6};
   assign ciw_imm         = {2'b0, instr_i[10:7], instr_i[12:11], instr_i[5], instr_i[6], 2'b0};
@@ -66,7 +75,7 @@ module morae_rvc_expander
 
   always_comb begin
     instr_expanded_o = '0;
-    unique case (instr_i[1:0])
+    unique case (op)
       2'b00: begin
         unique case (funct3)
           3'b000: if (ciw_imm != '0)
@@ -95,27 +104,27 @@ module morae_rvc_expander
             end
           end
           3'b100: begin
-            unique case (instr_i[11:10])
+            unique case (cb_funct2)
               2'b00: instr_expanded_o =
                        enc_i({6'b000000, imm6}, rs1p_rdp, 3'b101, rs1p_rdp, OPCODE_OP_IMM);
               2'b01: instr_expanded_o =
                        enc_i({6'b010000, imm6}, rs1p_rdp, 3'b101, rs1p_rdp, OPCODE_OP_IMM);
               2'b10: instr_expanded_o = enc_i(ci_imm, rs1p_rdp, 3'b111, rs1p_rdp, OPCODE_OP_IMM);
               default: begin
-                unique case ({instr_i[12], instr_i[6:5]})
-                  3'b000:  instr_expanded_o =
-                             enc_r(7'b0100000, rdp_rs2p, rs1p_rdp, 3'b000, rs1p_rdp, OPCODE_OP);
-                  3'b001:  instr_expanded_o =
-                             enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b100, rs1p_rdp, OPCODE_OP);
-                  3'b010:  instr_expanded_o =
-                             enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b110, rs1p_rdp, OPCODE_OP);
-                  3'b011:  instr_expanded_o =
-                             enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b111, rs1p_rdp, OPCODE_OP);
-                  3'b100:  instr_expanded_o =
-                             enc_r(7'b0100000, rdp_rs2p, rs1p_rdp, 3'b000, rs1p_rdp, OPCODE_OP_32);
-                  3'b101:  instr_expanded_o =
-                             enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b000, rs1p_rdp, OPCODE_OP_32);
-                  default: ;
+                unique case ({ca_funct6, ca_funct2})
+                  {6'b100011, 2'b00}: instr_expanded_o =
+                    enc_r(7'b0100000, rdp_rs2p, rs1p_rdp, 3'b000, rs1p_rdp, OPCODE_OP);
+                  {6'b100011, 2'b01}: instr_expanded_o =
+                    enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b100, rs1p_rdp, OPCODE_OP);
+                  {6'b100011, 2'b10}: instr_expanded_o =
+                    enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b110, rs1p_rdp, OPCODE_OP);
+                  {6'b100011, 2'b11}: instr_expanded_o =
+                    enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b111, rs1p_rdp, OPCODE_OP);
+                  {6'b100111, 2'b00}: instr_expanded_o =
+                    enc_r(7'b0100000, rdp_rs2p, rs1p_rdp, 3'b000, rs1p_rdp, OPCODE_OP_32);
+                  {6'b100111, 2'b01}: instr_expanded_o =
+                    enc_r(7'b0000000, rdp_rs2p, rs1p_rdp, 3'b000, rs1p_rdp, OPCODE_OP_32);
+                  default:            ;
                 endcase
               end
             endcase
@@ -135,19 +144,23 @@ module morae_rvc_expander
           3'b011: if (rd_rs1 != '0)
                     instr_expanded_o = enc_i(ci_d_imm, 5'd2, 3'b011, rd_rs1, OPCODE_LOAD);
           3'b100: begin
-            if (!instr_i[12]) begin
-              if (rs2 != '0)
-                instr_expanded_o = enc_r(7'b0000000, rs2, 5'd0, 3'b000, rd_rs1, OPCODE_OP);
-              else if (rd_rs1 != '0)
-                instr_expanded_o = enc_i(12'd0, rd_rs1, 3'b000, 5'd0, OPCODE_JALR);
-            end else begin
-              if (rs2 != '0)
-                instr_expanded_o = enc_r(7'b0000000, rs2, rd_rs1, 3'b000, rd_rs1, OPCODE_OP);
-              else if (rd_rs1 != '0)
-                instr_expanded_o = enc_i(12'd0, rd_rs1, 3'b000, 5'd1, OPCODE_JALR);
-              else
-                instr_expanded_o = enc_i(12'd1, 5'd0, 3'b000, 5'd0, OPCODE_SYSTEM);
-            end
+            unique case (cr_funct4)
+              4'b1000: begin
+                if (rs2 != '0)
+                  instr_expanded_o = enc_r(7'b0000000, rs2, 5'd0, 3'b000, rd_rs1, OPCODE_OP);
+                else if (rd_rs1 != '0)
+                  instr_expanded_o = enc_i(12'd0, rd_rs1, 3'b000, 5'd0, OPCODE_JALR);
+              end
+              4'b1001: begin
+                if (rs2 != '0)
+                  instr_expanded_o = enc_r(7'b0000000, rs2, rd_rs1, 3'b000, rd_rs1, OPCODE_OP);
+                else if (rd_rs1 != '0)
+                  instr_expanded_o = enc_i(12'd0, rd_rs1, 3'b000, 5'd1, OPCODE_JALR);
+                else
+                  instr_expanded_o = enc_i(12'd1, 5'd0, 3'b000, 5'd0, OPCODE_SYSTEM);
+              end
+              default: ;
+            endcase
           end
           3'b101: instr_expanded_o = enc_s(css_d_imm, rs2, 5'd2, 3'b011, OPCODE_STORE_FP);
           3'b110: instr_expanded_o = enc_s(css_w_imm, rs2, 5'd2, 3'b010, OPCODE_STORE);
