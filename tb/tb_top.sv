@@ -1,38 +1,38 @@
 module tb_top
   import morae_pkg::*;
 #(
-  parameter xlen_t MEM_BASE,
-  parameter int    MEM_SIZE
+  parameter xlen_t MemBase,
+  parameter int    MemSizeBytes
 );
 
   logic clk;
   logic rst_n;
 
-  xlen_t imem_addr;
-  inst_t imem_rdata;
-  xlen_t dmem_addr, dmem_wdata, dmem_rdata;
-  logic  dmem_re;
-  strb_t dmem_wstrb;
-  logic  exc_illegal, exc_mem_misaligned;
-  logic  imem_fault, dmem_fault;
-  inst_t inst;
+  xlen_t  imem_addr;
+  instr_t imem_rdata;
+  xlen_t  dmem_addr, dmem_wdata, dmem_rdata;
+  logic   dmem_re;
+  strb_t  dmem_wstrb;
+  logic   exc_illegal_instr, exc_load_misaligned, exc_store_misaligned;
+  logic   imem_fault, dmem_fault;
+  instr_t instr;
 
-  commit_t commit [1];
+  rvfi_t rvfi [1];
 
-  xlen_t       tohost, console, roi;
+  xlen_t       tohost_addr, console_addr, roi_addr;
   logic        has_console, has_roi;
   int unsigned max_cycles;
   int unsigned cycle;
-  int          commitlog;
-  string       stats;
+  int          commitlog_fd;
+  string       stats_path;
   int unsigned instret, roi_cycles, roi_instret, roi_start_cycle, roi_start_instret;
-  logic        roi_seen;
+  logic        roi_done;
 
   initial begin
     instret     = 0;
     roi_cycles  = 0;
     roi_instret = 0;
-    roi_seen    = 1'b0;
+    roi_done    = 1'b0;
   end
 
   initial begin
@@ -41,52 +41,53 @@ module tb_top
   end
 
   morae_single_cycle_core #(
-    .RESET_PC (MEM_BASE)
+    .ResetVector (MemBase)
   ) u_core (
-    .clk,
-    .rst_n,
-    .imem_addr,
-    .imem_rdata,
-    .dmem_addr,
-    .dmem_re,
-    .dmem_wdata,
-    .dmem_wstrb,
-    .dmem_rdata,
-    .exc_illegal,
-    .exc_mem_misaligned,
-    .commit
+    .clk_i                  (clk),
+    .rst_ni                 (rst_n),
+    .imem_addr_o            (imem_addr),
+    .imem_rdata_i           (imem_rdata),
+    .dmem_addr_o            (dmem_addr),
+    .dmem_re_o              (dmem_re),
+    .dmem_wdata_o           (dmem_wdata),
+    .dmem_wstrb_o           (dmem_wstrb),
+    .dmem_rdata_i           (dmem_rdata),
+    .rvfi                   (rvfi),
+    .exc_illegal_instr_o    (exc_illegal_instr),
+    .exc_load_misaligned_o  (exc_load_misaligned),
+    .exc_store_misaligned_o (exc_store_misaligned)
   );
 
   morae_mem #(
-    .BASE (MEM_BASE),
-    .SIZE (MEM_SIZE)
+    .Base      (MemBase),
+    .SizeBytes (MemSizeBytes)
   ) u_mem (
-    .clk,
-    .imem_addr,
-    .imem_rdata,
-    .imem_fault,
-    .dmem_addr,
-    .dmem_wdata,
-    .dmem_wstrb,
-    .dmem_rdata,
-    .dmem_fault
+    .clk_i        (clk),
+    .imem_addr_i  (imem_addr),
+    .imem_rdata_o (imem_rdata),
+    .imem_fault_o (imem_fault),
+    .dmem_addr_i  (dmem_addr),
+    .dmem_wdata_i (dmem_wdata),
+    .dmem_wstrb_i (dmem_wstrb),
+    .dmem_rdata_o (dmem_rdata),
+    .dmem_fault_o (dmem_fault)
   );
 
-  assign inst = imem_rdata;
+  assign instr = imem_rdata;
 
-  function automatic string inst_str(inst_t i);
+  function automatic string instr_str(instr_t i);
     return (i[1:0] == 2'b11) ? $sformatf("%08h", i) : $sformatf("%04h", i[15:0]);
   endfunction
 
-  task automatic log_commit(commit_t c);
+  task automatic log_commit(rvfi_t c);
     string s;
     xlen_t wdata;
-    if (!c.valid || commitlog == 0) return;
-    s = $sformatf("core   0: 3 0x%016h (0x%s)", c.pc_rdata, inst_str(c.insn));
+    if (!c.valid || commitlog_fd == 0) return;
+    s = $sformatf("core   0: 3 0x%016h (0x%s)", c.pc_rdata, instr_str(c.insn));
     if (c.rd_addr != '0) s = {s, $sformatf(" x%0d 0x%016h", c.rd_addr, c.rd_wdata)};
     if (c.mem_rmask != '0) s = {s, $sformatf(" mem 0x%016h", c.mem_addr)};
     if (c.mem_wmask != '0) begin
-      wdata = c.mem_wdata >> {c.mem_addr[OFF_W-1:0], 3'b000};
+      wdata = c.mem_wdata >> {c.mem_addr[BYTE_OFFSET_W-1:0], 3'b000};
       unique case ($countones(c.mem_wmask))
         1:       s = {s, $sformatf(" mem 0x%016h 0x%02h", c.mem_addr, wdata[7:0])};
         2:       s = {s, $sformatf(" mem 0x%016h 0x%04h", c.mem_addr, wdata[15:0])};
@@ -94,48 +95,49 @@ module tb_top
         default: s = {s, $sformatf(" mem 0x%016h 0x%016h", c.mem_addr, wdata)};
       endcase
     end
-    $fdisplay(commitlog, "%s", s);
+    $fdisplay(commitlog_fd, "%s", s);
   endtask
 
-  task automatic observe(logic valid, xlen_t addr, strb_t wmask, xlen_t wdata);
+  task automatic observe_rvfi(logic valid, xlen_t addr, strb_t wmask, xlen_t wdata);
     if (!valid) return;
     instret++;
     if (wmask == '0) return;
-    if (has_console && addr == console) $write("%c", 8'(wdata >> {addr[OFF_W-1:0], 3'b000}));
-    if (has_roi && addr == roi) begin
-      if (wdata[8*addr[OFF_W-1:0]]) begin
+    if (has_console && addr == console_addr)
+      $write("%c", 8'(wdata >> {addr[BYTE_OFFSET_W-1:0], 3'b000}));
+    if (has_roi && addr == roi_addr) begin
+      if (wdata[8*addr[BYTE_OFFSET_W-1:0]]) begin
         roi_start_cycle   = cycle;
         roi_start_instret = instret;
       end else begin
         roi_cycles  += cycle - roi_start_cycle;
         roi_instret += instret - roi_start_instret;
-        roi_seen     = 1'b1;
+        roi_done     = 1'b1;
       end
     end
   endtask
 
   task automatic write_stats();
-    int f;
-    if (stats == "") return;
-    f = $fopen(stats, "w");
-    $fwrite(f, "{\"cycles\": %0d, \"instret\": %0d, \"cpi\": %0.6f, \"roi\": ",
+    int fd;
+    if (stats_path == "") return;
+    fd = $fopen(stats_path, "w");
+    $fwrite(fd, "{\"cycles\": %0d, \"instret\": %0d, \"cpi\": %0.6f, \"roi\": ",
             cycle, instret, real'(cycle) / real'(instret));
-    if (roi_seen)
-      $fwrite(f, "{\"cycles\": %0d, \"instret\": %0d, \"cpi\": %0.6f}}\n",
+    if (roi_done)
+      $fwrite(fd, "{\"cycles\": %0d, \"instret\": %0d, \"cpi\": %0.6f}}\n",
               roi_cycles, roi_instret, real'(roi_cycles) / real'(roi_instret));
     else
-      $fwrite(f, "null}\n");
-    $fclose(f);
+      $fwrite(fd, "null}\n");
+    $fclose(fd);
   endtask
 
   initial begin
     string path;
-    if ($value$plusargs("commitlog=%s", path)) commitlog = $fopen(path, "w");
-    if (!$value$plusargs("tohost=%h", tohost)) $fatal(1, "missing +tohost=<addr>");
-    has_console = $value$plusargs("console=%h", console);
-    has_roi     = $value$plusargs("roi=%h", roi);
+    if ($value$plusargs("commitlog=%s", path)) commitlog_fd = $fopen(path, "w");
+    if (!$value$plusargs("tohost=%h", tohost_addr)) $fatal(1, "missing +tohost=<addr>");
+    has_console = $value$plusargs("console=%h", console_addr);
+    has_roi     = $value$plusargs("roi=%h", roi_addr);
     if (!$value$plusargs("max_cycles=%d", max_cycles)) max_cycles = 100000;
-    if (!$value$plusargs("stats=%s", stats)) stats = "";
+    if (!$value$plusargs("stats=%s", stats_path)) stats_path = "";
     if ($value$plusargs("trace=%s", path)) begin
       $dumpfile(path);
       $dumpvars(0, tb_top);
@@ -151,25 +153,28 @@ module tb_top
     end else begin
       cycle <= cycle + 1;
       if (imem_fault) $fatal(1, "fetch outside memory: pc=%016h", imem_addr);
-      if (inst == 32'h00000073) $fatal(1, "ecall: pc=%016h", imem_addr);
-      if (inst == 32'h00100073 || inst[15:0] == 16'h9002)
-        $fatal(1, "ebreak: pc=%016h inst=%s", imem_addr, inst_str(inst));
-      if (exc_illegal) $fatal(1, "illegal instruction: pc=%016h inst=%s", imem_addr, inst_str(inst));
-      if (exc_mem_misaligned) $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
+      if (instr == 32'h00000073) $fatal(1, "ecall: pc=%016h", imem_addr);
+      if (instr == 32'h00100073 || instr[15:0] == 16'h9002)
+        $fatal(1, "ebreak: pc=%016h inst=%s", imem_addr, instr_str(instr));
+      if (exc_illegal_instr)
+        $fatal(1, "illegal instruction: pc=%016h inst=%s", imem_addr, instr_str(instr));
+      if (exc_load_misaligned || exc_store_misaligned)
+        $fatal(1, "misaligned access: pc=%016h addr=%016h", imem_addr, dmem_addr);
       if ((dmem_re || dmem_wstrb != '0) && dmem_fault)
         $fatal(1, "data access outside memory: pc=%016h addr=%016h", imem_addr, dmem_addr);
-      foreach (commit[i]) begin
-        log_commit(commit[i]);
-        observe(commit[i].valid, commit[i].mem_addr, commit[i].mem_wmask, commit[i].mem_wdata);
-        if (commit[i].valid && commit[i].mem_wmask != '0 && commit[i].mem_addr == tohost) begin
-          if (commitlog != 0) $fclose(commitlog);
-          if (commit[i].mem_wdata[31:0] == 32'd1) begin
+      foreach (rvfi[i]) begin
+        log_commit(rvfi[i]);
+        observe_rvfi(rvfi[i].valid, rvfi[i].mem_addr, rvfi[i].mem_wmask, rvfi[i].mem_wdata);
+        if (rvfi[i].valid && rvfi[i].mem_wmask != '0 && rvfi[i].mem_addr == tohost_addr) begin
+          if (commitlog_fd != 0) $fclose(commitlog_fd);
+          if (rvfi[i].mem_wdata[31:0] == 32'd1) begin
             $display("PASS (%0d cycles, %0d instret)", cycle, instret);
-            if (roi_seen) $display("ROI: %0d cycles, %0d instret", roi_cycles, roi_instret);
+            if (roi_done) $display("ROI: %0d cycles, %0d instret", roi_cycles, roi_instret);
             write_stats();
             $finish;
           end else begin
-            $fatal(1, "FAIL: test %0d (pc=%016h)", commit[i].mem_wdata[31:0] >> 1, commit[i].pc_rdata);
+            $fatal(1, "FAIL: test %0d (pc=%016h)", rvfi[i].mem_wdata[31:0] >> 1,
+                   rvfi[i].pc_rdata);
           end
         end
       end

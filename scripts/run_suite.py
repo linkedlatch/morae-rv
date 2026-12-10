@@ -53,17 +53,17 @@ def main():
     march = var("BENCH_MARCH", "single_cycle")
     cflags = var("BENCH_CFLAGS", "single_cycle")
     benches = var("BENCHES", "single_cycle").split()
-    git = run("git", "rev-parse", "--short", "HEAD").strip()
+    git_rev = run("git", "rev-parse", "--short", "HEAD").strip()
     dirty = int(bool(run("git", "status", "--porcelain", "--untracked-files=no").strip()))
     common = {"set": args.set, "march": march, "cflags": cflags, "params": "",
-              "git": git, "dirty": dirty, "tools": tools()}
+              "git": git_rev, "dirty": dirty, "tools": tools()}
 
     rows = []
     for core in args.cores:
         make(f"CORE={core}", "synth")
-        syn = Path(f"build/syn/{core}")
-        timing = json.loads((syn / "timing.json").read_text())
-        area = next(iter(json.loads((syn / "area.json").read_text())["modules"].values()))
+        syn_dir = Path(f"build/syn/{core}")
+        timing = json.loads((syn_dir / "timing.json").read_text())
+        area = next(iter(json.loads((syn_dir / "area.json").read_text())["modules"].values()))
         fmax = timing["fmax_mhz"]
         core_metrics = {
             "area_um2": area["area"],
@@ -86,13 +86,13 @@ def main():
         print()
         print("| bench | ROI instret | ROI cycles | CPI | time (us) |")
         print("|---|---:|---:|---:|---:|")
-        for bench, st in zip(benches, results):
-            roi = st["roi"]
+        for bench, stats in zip(benches, results):
+            roi = stats["roi"]
             time_us = roi["cycles"] / fmax
             metrics = {
-                "cycles": st["cycles"],
-                "instret": st["instret"],
-                "cpi": st["cpi"],
+                "cycles": stats["cycles"],
+                "instret": stats["instret"],
+                "cpi": stats["cpi"],
                 "roi_cycles": roi["cycles"],
                 "roi_instret": roi["instret"],
                 "roi_cpi": roi["cpi"],
@@ -108,9 +108,9 @@ def main():
     out = Path(args.out or f"results/{args.set}.csv")
     out.parent.mkdir(exist_ok=True)
     with out.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=COLUMNS)
-        w.writeheader()
-        w.writerows(rows)
+        writer = csv.DictWriter(f, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
     print(f"wrote {out} ({len(rows)} rows)")
 
 
