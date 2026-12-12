@@ -4,7 +4,7 @@ CONFIG  ?= sc_max
 DISABLE ?=
 
 # Extension groups in each configuration. DISABLE turns groups off for experiments.
-EXTS_sc_max := C Zicsr
+EXTS_sc_max := A C Zicsr
 
 ifeq ($(EXTS_$(CONFIG)),)
 $(error unknown CONFIG '$(CONFIG)')
@@ -22,8 +22,8 @@ VARIANT        := $(CONFIG)$(VARIANT_SUFFIX)
 # $(1): extension group, $(2): value when on, $(3): value when off
 if_ext = $(if $(filter $(1),$(EXTS)),$(2),$(3))
 
-ISA        := rv64i$(call if_ext,C,c)$(call if_ext,Zicsr,_zicsr_zicntr_zihpm)_zifencei
-EXT_PARAMS := ExtC=$(call if_ext,C,1,0) ExtZicsr=$(call if_ext,Zicsr,1,0)
+ISA        := rv64i$(call if_ext,A,a)$(call if_ext,C,c)$(call if_ext,Zicsr,_zicsr_zicntr_zihpm)_zifencei
+EXT_PARAMS := ExtA=$(call if_ext,A,1,0) ExtC=$(call if_ext,C,1,0) ExtZicsr=$(call if_ext,Zicsr,1,0)
 
 RISCV_PREFIX ?= riscv64-unknown-elf-
 CC      := $(RISCV_PREFIX)gcc
@@ -63,18 +63,19 @@ NEG_ELFS  := $(NEG_TESTS:%=$(SW_DIR)/negative/%.elf)
 NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 
 RVT_DIR      := sw/riscv-tests/isa
-RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc) $(call if_ext,Zicsr,rv64mi)
+RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc) $(call if_ext,A,rv64ua) $(call if_ext,Zicsr,rv64mi)
 RVT_SKIP     := rv64ui/ma_data rv64mi/breakpoint rv64mi/pmpaddr rv64mi/ma_fetch
 RVT_TESTS    := $(filter-out $(RVT_SKIP),$(foreach s,$(RVT_SUITES),$(patsubst $(RVT_DIR)/%.S,%,$(wildcard $(RVT_DIR)/$(s)/*.S))))
 MARCH_rv64ui := rv64i_zifencei
 MARCH_rv64uc := rv64ic
+MARCH_rv64ua := rv64ia
 MARCH_rv64mi := rv64i_zicsr_zicntr_zifencei
 ENV_DIR      := sw/env
 ENV_DIR_P    := sw/riscv-tests/env/p
 ENV_rv64mi   := $(ENV_DIR_P)
 
 TRAP_DIR   := sw/tests/trap
-TRAP_SKIP  := $(call if_ext,C,trap/jump_misaligned,trap/illegal_compressed)
+TRAP_SKIP  := $(call if_ext,C,trap/jump_misaligned,trap/illegal_compressed) $(call if_ext,A,,trap/atomic)
 TRAP_TESTS := $(call if_ext,Zicsr,$(filter-out $(TRAP_SKIP),$(patsubst sw/tests/%.S,%,$(wildcard $(TRAP_DIR)/*.S))))
 
 OWN_SKIP   := $(call if_ext,C,,compressed)

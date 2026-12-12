@@ -53,7 +53,7 @@ module morae_lsu
     endcase
   end
 
-  assign load_misaligned_o  = mem_read_i  && misaligned;
+  assign load_misaligned_o  = mem_read_i  && !mem_write_i && misaligned;
   assign store_misaligned_o = mem_write_i && misaligned;
 
   always_comb begin

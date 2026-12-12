@@ -3,6 +3,7 @@ module morae_single_cycle_core
 #(
   parameter xlen_t ResetVector,
   parameter xlen_t HartId,
+  parameter bit    ExtA,
   parameter bit    ExtC,
   parameter bit    ExtZicsr
 ) (
@@ -39,8 +40,9 @@ module morae_single_cycle_core
 
   xlen_t  rs1_data, rs2_data, rd_data;
   xlen_t  alu_operand_a, alu_operand_b, alu_result;
-  xlen_t  load_data;
+  xlen_t  load_data, store_data;
   strb_t  store_strb;
+  logic   sc_success;
   logic   branch_taken, pc_target_taken;
 
   xlen_t  csr_rdata, mtvec_base, mepc;
@@ -76,6 +78,7 @@ module morae_single_cycle_core
   end
 
   morae_decoder #(
+    .ExtA     (ExtA),
     .ExtZicsr (ExtZicsr)
   ) u_decoder (
     .instr_i (instr_expanded),
@@ -135,7 +138,7 @@ module morae_single_cycle_core
     .mem_unsigned_i     (ctrl.mem_unsigned),
     .mem_read_i         (ctrl.mem_read),
     .mem_write_i        (ctrl.mem_write),
-    .store_data_i       (rs2_data),
+    .store_data_i       (store_data),
     .load_data_o        (load_data),
     .load_misaligned_o  (exc_load_misaligned_o),
     .store_misaligned_o (exc_store_misaligned_o),
@@ -149,7 +152,40 @@ module morae_single_cycle_core
     .dmem_rdata_i
   );
 
-  assign dmem_wstrb_o = trap ? '0 : store_strb;
+  assign dmem_wstrb_o = (trap || (ctrl.sc && !sc_success)) ? '0 : store_strb;
+
+  if (ExtA) begin : gen_amo
+    xlen_t amo_result;
+    logic  reservation_valid_q;
+    xlen_t reservation_addr_q;
+
+    morae_amo_alu u_amo_alu (
+      .operand_a_i (load_data),
+      .operand_b_i (rs2_data),
+      .op_i        (ctrl.amo_op),
+      .word_i      (ctrl.mem_width == MEM_W),
+      .result_o    (amo_result)
+    );
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni)              reservation_valid_q <= 1'b0;
+      else if (trap || ctrl.sc) reservation_valid_q <= 1'b0;
+      else if (ctrl.lr)         reservation_valid_q <= 1'b1;
+    end
+
+    always_ff @(posedge clk_i) begin
+      if (ctrl.lr && !trap) reservation_addr_q <= dmem_addr_o;
+    end
+
+    assign store_data = ctrl.amo ? amo_result : rs2_data;
+    assign sc_success = reservation_valid_q && reservation_addr_q == dmem_addr_o;
+  end else begin : gen_no_amo
+    assign store_data = rs2_data;
+    assign sc_success = 1'b0;
+
+    logic unused_amo_ctrl;
+    assign unused_amo_ctrl = ^{ctrl.lr, ctrl.amo, ctrl.amo_op};
+  end
 
   always_comb begin
     unique case (ctrl.rd_data_sel)
@@ -157,6 +193,7 @@ module morae_single_cycle_core
       RD_DATA_MEM:    rd_data = load_data;
       RD_DATA_PC_SEQ: rd_data = pc_next_seq;
       RD_DATA_CSR:    rd_data = csr_rdata;
+      RD_DATA_SC:     rd_data = xlen_t'(!sc_success);
       default:        rd_data = '0;
     endcase
   end
@@ -180,15 +217,16 @@ module morae_single_cycle_core
       exc = '{valid: 1'b1, cause: EXC_CAUSE_LOAD_MISALIGNED, tval: dmem_addr_o};
     end else if (exc_store_misaligned_o) begin
       exc = '{valid: 1'b1, cause: EXC_CAUSE_STORE_MISALIGNED, tval: dmem_addr_o};
-    end else if (ctrl.mem_read && dmem_fault_i) begin
-      exc = '{valid: 1'b1, cause: EXC_CAUSE_LOAD_ACCESS_FAULT, tval: dmem_addr_o};
     end else if (ctrl.mem_write && dmem_fault_i) begin
       exc = '{valid: 1'b1, cause: EXC_CAUSE_STORE_ACCESS_FAULT, tval: dmem_addr_o};
+    end else if (ctrl.mem_read && dmem_fault_i) begin
+      exc = '{valid: 1'b1, cause: EXC_CAUSE_LOAD_ACCESS_FAULT, tval: dmem_addr_o};
     end
   end
 
   if (ExtZicsr) begin : gen_csr_file
     morae_csr_file #(
+      .ExtA   (ExtA),
       .ExtC   (ExtC),
       .HartId (HartId)
     ) u_csr_file (

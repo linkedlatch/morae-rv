@@ -3,6 +3,7 @@ module tb_top
 #(
   parameter xlen_t MemBase,
   parameter int    MemSizeBytes,
+  parameter bit    ExtA,
   parameter bit    ExtC,
   parameter bit    ExtZicsr
 );
@@ -48,6 +49,7 @@ module tb_top
   morae_single_cycle_core #(
     .ResetVector (MemBase),
     .HartId      ('0),
+    .ExtA        (ExtA),
     .ExtC        (ExtC),
     .ExtZicsr    (ExtZicsr)
   ) u_core (

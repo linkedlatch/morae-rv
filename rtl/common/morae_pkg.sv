@@ -25,6 +25,7 @@ package morae_pkg;
     OPCODE_OP_IMM_32 = 7'b0011011,
     OPCODE_STORE     = 7'b0100011,
     OPCODE_STORE_FP  = 7'b0100111,
+    OPCODE_AMO       = 7'b0101111,
     OPCODE_OP        = 7'b0110011,
     OPCODE_LUI       = 7'b0110111,
     OPCODE_OP_32     = 7'b0111011,
@@ -74,12 +75,25 @@ package morae_pkg;
     MEM_D = 2'b11
   } mem_width_e;
 
-  typedef enum logic [1:0] {
+  typedef enum logic [2:0] {
     RD_DATA_ALU,
     RD_DATA_MEM,
     RD_DATA_PC_SEQ,
-    RD_DATA_CSR
+    RD_DATA_CSR,
+    RD_DATA_SC
   } rd_data_sel_e;
+
+  typedef enum logic [3:0] {
+    AMO_OP_SWAP,
+    AMO_OP_ADD,
+    AMO_OP_XOR,
+    AMO_OP_AND,
+    AMO_OP_OR,
+    AMO_OP_MIN,
+    AMO_OP_MAX,
+    AMO_OP_MINU,
+    AMO_OP_MAXU
+  } amo_op_e;
 
   typedef enum logic [1:0] {
     CSR_OP_READ,
@@ -151,6 +165,10 @@ package morae_pkg;
     logic         mem_write;
     mem_width_e   mem_width;
     logic         mem_unsigned;
+    logic         lr;
+    logic         sc;
+    logic         amo;
+    amo_op_e      amo_op;
     logic         rd_write;
     rd_data_sel_e rd_data_sel;
     logic         csr_access;

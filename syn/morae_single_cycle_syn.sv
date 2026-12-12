@@ -2,6 +2,7 @@ module morae_single_cycle_syn
   import morae_pkg::*;
 #(
   parameter xlen_t ResetVector,
+  parameter bit    ExtA,
   parameter bit    ExtC,
   parameter bit    ExtZicsr
 ) (
@@ -22,6 +23,7 @@ module morae_single_cycle_syn
   morae_single_cycle_core #(
     .ResetVector (ResetVector),
     .HartId      ('0),
+    .ExtA        (ExtA),
     .ExtC        (ExtC),
     .ExtZicsr    (ExtZicsr)
   ) u_core (

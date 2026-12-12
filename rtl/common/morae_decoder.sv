@@ -1,6 +1,7 @@
 module morae_decoder
   import morae_pkg::*;
 #(
+  parameter bit ExtA,
   parameter bit ExtZicsr
 ) (
   input  instr_t instr_i,
@@ -14,11 +15,13 @@ module morae_decoder
 
   opcode_e     opcode;
   logic [2:0]  funct3;
+  logic [4:0]  funct5;
   logic [6:0]  funct7;
   logic [11:0] funct12;
 
   assign opcode  = opcode_e'(instr_i[6:0]);
   assign funct3  = instr_i[14:12];
+  assign funct5  = instr_i[31:27];
   assign funct7  = instr_i[31:25];
   assign funct12 = instr_i[31:20];
 
@@ -140,6 +143,39 @@ module morae_decoder
         ctrl_o.mem_write     = 1'b1;
         ctrl_o.illegal_instr = funct3[2];
       end
+      OPCODE_AMO: begin
+        ctrl_o.imm         = '0;
+        ctrl_o.amo         = 1'b1;
+        ctrl_o.mem_read    = 1'b1;
+        ctrl_o.mem_write   = 1'b1;
+        ctrl_o.rd_write    = 1'b1;
+        ctrl_o.rd_data_sel = RD_DATA_MEM;
+        unique case (funct5)
+          5'b00010: begin
+            ctrl_o.amo           = 1'b0;
+            ctrl_o.lr            = 1'b1;
+            ctrl_o.mem_write     = 1'b0;
+            ctrl_o.illegal_instr = ctrl_o.rs2 != '0;
+          end
+          5'b00011: begin
+            ctrl_o.amo         = 1'b0;
+            ctrl_o.sc          = 1'b1;
+            ctrl_o.mem_read    = 1'b0;
+            ctrl_o.rd_data_sel = RD_DATA_SC;
+          end
+          5'b00001: ctrl_o.amo_op = AMO_OP_SWAP;
+          5'b00000: ctrl_o.amo_op = AMO_OP_ADD;
+          5'b00100: ctrl_o.amo_op = AMO_OP_XOR;
+          5'b01100: ctrl_o.amo_op = AMO_OP_AND;
+          5'b01000: ctrl_o.amo_op = AMO_OP_OR;
+          5'b10000: ctrl_o.amo_op = AMO_OP_MIN;
+          5'b10100: ctrl_o.amo_op = AMO_OP_MAX;
+          5'b11000: ctrl_o.amo_op = AMO_OP_MINU;
+          5'b11100: ctrl_o.amo_op = AMO_OP_MAXU;
+          default:  ctrl_o.illegal_instr = 1'b1;
+        endcase
+        if (funct3 != 3'b010 && funct3 != 3'b011) ctrl_o.illegal_instr = 1'b1;
+      end
       OPCODE_BRANCH: begin
         ctrl_o.imm           = b_imm;
         ctrl_o.alu_a_sel     = ALU_A_PC;
@@ -203,6 +239,7 @@ module morae_decoder
       default: ctrl_o.illegal_instr = 1'b1;
     endcase
 
+    if (!ExtA && (ctrl_o.lr || ctrl_o.sc || ctrl_o.amo)) ctrl_o.illegal_instr = 1'b1;
     if (!ExtZicsr && (ctrl_o.csr_access || ctrl_o.mret)) ctrl_o.illegal_instr = 1'b1;
   end
 

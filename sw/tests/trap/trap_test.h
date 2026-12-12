@@ -22,6 +22,15 @@
         bne s6, t0, fail;                                               \
         bne s7, t0, fail
 
+#define TEST_TRAP_AT_ADDR(testnum, cause, addr_reg, code...)           \
+        li TESTNUM, testnum;                                            \
+        la s4, 2f;                                                      \
+        code;                                                           \
+        j fail;                                                         \
+2:      li t0, cause;                                                   \
+        bne s5, t0, fail;                                               \
+        bne s6, addr_reg, fail
+
 #define TRAP_HANDLER                                                    \
         .align 2;                                                       \
         .global mtvec_handler;                                          \
