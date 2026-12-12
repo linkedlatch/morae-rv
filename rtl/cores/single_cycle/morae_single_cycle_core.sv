@@ -4,6 +4,7 @@ module morae_single_cycle_core
   parameter xlen_t ResetVector,
   parameter xlen_t HartId,
   parameter bit    ExtA,
+  parameter bit    ExtB,
   parameter bit    ExtC,
   parameter bit    ExtZicsr
 ) (
@@ -79,6 +80,7 @@ module morae_single_cycle_core
 
   morae_decoder #(
     .ExtA     (ExtA),
+    .ExtB     (ExtB),
     .ExtZicsr (ExtZicsr)
   ) u_decoder (
     .instr_i (instr_expanded),
@@ -107,11 +109,14 @@ module morae_single_cycle_core
 
   assign alu_operand_b = (ctrl.alu_b_sel == ALU_B_IMM) ? ctrl.imm : rs2_data;
 
-  morae_alu u_alu (
+  morae_alu #(
+    .ExtB (ExtB)
+  ) u_alu (
     .operand_a_i (alu_operand_a),
     .operand_b_i (alu_operand_b),
     .op_i        (ctrl.alu_op),
     .word_i      (ctrl.alu_word),
+    .uw_i        (ctrl.alu_uw),
     .result_o    (alu_result)
   );
 
@@ -217,7 +222,7 @@ module morae_single_cycle_core
       exc = '{valid: 1'b1, cause: EXC_CAUSE_LOAD_MISALIGNED, tval: dmem_addr_o};
     end else if (exc_store_misaligned_o) begin
       exc = '{valid: 1'b1, cause: EXC_CAUSE_STORE_MISALIGNED, tval: dmem_addr_o};
-    end else if (ctrl.mem_write && dmem_fault_i) begin
+    end else if ((ctrl.mem_write || ctrl.cbo) && dmem_fault_i) begin
       exc = '{valid: 1'b1, cause: EXC_CAUSE_STORE_ACCESS_FAULT, tval: dmem_addr_o};
     end else if (ctrl.mem_read && dmem_fault_i) begin
       exc = '{valid: 1'b1, cause: EXC_CAUSE_LOAD_ACCESS_FAULT, tval: dmem_addr_o};
@@ -227,6 +232,7 @@ module morae_single_cycle_core
   if (ExtZicsr) begin : gen_csr_file
     morae_csr_file #(
       .ExtA   (ExtA),
+      .ExtB   (ExtB),
       .ExtC   (ExtC),
       .HartId (HartId)
     ) u_csr_file (

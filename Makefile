@@ -4,7 +4,7 @@ CONFIG  ?= sc_max
 DISABLE ?=
 
 # Extension groups in each configuration. DISABLE turns groups off for experiments.
-EXTS_sc_max := A C Zicsr
+EXTS_sc_max := A B C Zicsr
 
 ifeq ($(EXTS_$(CONFIG)),)
 $(error unknown CONFIG '$(CONFIG)')
@@ -22,8 +22,11 @@ VARIANT        := $(CONFIG)$(VARIANT_SUFFIX)
 # $(1): extension group, $(2): value when on, $(3): value when off
 if_ext = $(if $(filter $(1),$(EXTS)),$(2),$(3))
 
-ISA        := rv64i$(call if_ext,A,a)$(call if_ext,C,c)$(call if_ext,Zicsr,_zicsr_zicntr_zihpm)_zifencei
-EXT_PARAMS := ExtA=$(call if_ext,A,1,0) ExtC=$(call if_ext,C,1,0) ExtZicsr=$(call if_ext,Zicsr,1,0)
+ISA        := rv64i$(call if_ext,A,a)$(call if_ext,C,c)$(call if_ext,Zicsr,_zicsr_zicntr_zihpm)$\
+              _zifencei_zihintntl_zihintpause_zimop_zicbom_zicbop$(call if_ext,A,_zawrs)$\
+              $(call if_ext,B,_zba_zbb_zbs_zicond)$(call if_ext,C,_zcb_zcmop)
+EXT_PARAMS := ExtA=$(call if_ext,A,1,0) ExtB=$(call if_ext,B,1,0) ExtC=$(call if_ext,C,1,0) \
+              ExtZicsr=$(call if_ext,Zicsr,1,0)
 
 RISCV_PREFIX ?= riscv64-unknown-elf-
 CC      := $(RISCV_PREFIX)gcc
@@ -63,12 +66,17 @@ NEG_ELFS  := $(NEG_TESTS:%=$(SW_DIR)/negative/%.elf)
 NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 
 RVT_DIR      := sw/riscv-tests/isa
-RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc) $(call if_ext,A,rv64ua) $(call if_ext,Zicsr,rv64mi)
+RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc) $(call if_ext,A,rv64ua) \
+                $(call if_ext,B,rv64uzba rv64uzbb rv64uzbs rv64uzicond) $(call if_ext,Zicsr,rv64mi)
 RVT_SKIP     := rv64ui/ma_data rv64mi/breakpoint rv64mi/pmpaddr rv64mi/ma_fetch
 RVT_TESTS    := $(filter-out $(RVT_SKIP),$(foreach s,$(RVT_SUITES),$(patsubst $(RVT_DIR)/%.S,%,$(wildcard $(RVT_DIR)/$(s)/*.S))))
 MARCH_rv64ui := rv64i_zifencei
 MARCH_rv64uc := rv64ic
 MARCH_rv64ua := rv64ia
+MARCH_rv64uzba    := rv64i_zba
+MARCH_rv64uzbb    := rv64i_zbb
+MARCH_rv64uzbs    := rv64i_zbs
+MARCH_rv64uzicond := rv64i_zicond
 MARCH_rv64mi := rv64i_zicsr_zicntr_zifencei
 ENV_DIR      := sw/env
 ENV_DIR_P    := sw/riscv-tests/env/p
@@ -78,8 +86,13 @@ TRAP_DIR   := sw/tests/trap
 TRAP_SKIP  := $(call if_ext,C,trap/jump_misaligned,trap/illegal_compressed) $(call if_ext,A,,trap/atomic)
 TRAP_TESTS := $(call if_ext,Zicsr,$(filter-out $(TRAP_SKIP),$(patsubst sw/tests/%.S,%,$(wildcard $(TRAP_DIR)/*.S))))
 
+EXT_DIR    := sw/tests/ext
+EXT_SKIP   := $(call if_ext,C,,ext/zcb)
+EXT_TESTS  := $(filter-out $(EXT_SKIP),$(patsubst sw/tests/%.S,%,$(wildcard $(EXT_DIR)/*.S)))
+
 OWN_SKIP   := $(call if_ext,C,,compressed)
-TESTS      := $(filter-out $(OWN_SKIP),$(basename $(notdir $(wildcard sw/tests/*.S)))) $(TRAP_TESTS) $(RVT_TESTS)
+TESTS      := $(filter-out $(OWN_SKIP),$(basename $(notdir $(wildcard sw/tests/*.S)))) \
+              $(EXT_TESTS) $(TRAP_TESTS) $(RVT_TESTS)
 TEST_ELFS  := $(TESTS:%=$(SW_DIR)/%.elf)
 TEST_HEXES := $(TEST_ELFS:.elf=.hex)
 
@@ -235,6 +248,13 @@ $(SW_DIR)/trap/%.elf: $(TRAP_DIR)/%.S $(TRAP_DIR)/trap_test.h $(ENV_DIR_P)/riscv
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH_rv64mi) -mabi=$(MABI) -mcmodel=medany -nostdlib \
 		-I $(ENV_DIR_P) -I $(RVT_DIR)/macros/scalar \
+		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
+		-Wl,--no-warn-rwx-segments -o $@ $<
+
+$(SW_DIR)/ext/%.elf: $(EXT_DIR)/%.S $(ENV_DIR)/riscv_test.h sw/link.ld Makefile
+	mkdir -p $(dir $@)
+	$(CC) -march=$(ISA) -mabi=$(MABI) -mcmodel=medany -nostdlib \
+		-I $(ENV_DIR) -I $(RVT_DIR)/macros/scalar \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
 

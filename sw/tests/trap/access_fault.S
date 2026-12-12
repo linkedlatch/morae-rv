@@ -15,6 +15,12 @@ RVTEST_CODE_BEGIN
         TEST_TRAP(5, CAUSE_MISALIGNED_LOAD, UNMAPPED + 1, lw t1, 1(s0))
         TEST_TRAP(6, CAUSE_MISALIGNED_STORE, UNMAPPED + 2, sw x0, 2(s0))
 
+        .option arch, +zicbom
+        li s1, UNMAPPED + 0x18
+        TEST_TRAP(7, CAUSE_STORE_ACCESS, UNMAPPED, cbo.clean (s0))
+        TEST_TRAP_AT_ADDR(8, CAUSE_STORE_ACCESS, s1, cbo.flush (s1))
+        TEST_TRAP_AT_ADDR(9, CAUSE_STORE_ACCESS, s1, cbo.inval (s1))
+
         TEST_PASSFAIL
 
 TRAP_HANDLER

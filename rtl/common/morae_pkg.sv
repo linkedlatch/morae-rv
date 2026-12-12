@@ -46,7 +46,7 @@ package morae_pkg;
     ALU_B_IMM
   } alu_b_sel_e;
 
-  typedef enum logic [3:0] {
+  typedef enum logic [5:0] {
     ALU_ADD,
     ALU_SUB,
     ALU_SLL,
@@ -56,7 +56,33 @@ package morae_pkg;
     ALU_SRL,
     ALU_SRA,
     ALU_OR,
-    ALU_AND
+    ALU_AND,
+    ALU_SH1ADD,
+    ALU_SH2ADD,
+    ALU_SH3ADD,
+    ALU_ANDN,
+    ALU_ORN,
+    ALU_XNOR,
+    ALU_CLZ,
+    ALU_CTZ,
+    ALU_CPOP,
+    ALU_MAX,
+    ALU_MAXU,
+    ALU_MIN,
+    ALU_MINU,
+    ALU_SEXT_B,
+    ALU_SEXT_H,
+    ALU_ZEXT_H,
+    ALU_ROL,
+    ALU_ROR,
+    ALU_ORC_B,
+    ALU_REV8,
+    ALU_BCLR,
+    ALU_BEXT,
+    ALU_BINV,
+    ALU_BSET,
+    ALU_CZERO_EQZ,
+    ALU_CZERO_NEZ
   } alu_op_e;
 
   typedef enum logic [2:0] {
@@ -158,6 +184,7 @@ package morae_pkg;
     alu_b_sel_e   alu_b_sel;
     alu_op_e      alu_op;
     logic         alu_word;
+    logic         alu_uw;
     branch_cond_e branch_cond;
     logic         branch;
     logic         jump;
@@ -169,6 +196,7 @@ package morae_pkg;
     logic         sc;
     logic         amo;
     amo_op_e      amo_op;
+    logic         cbo;
     logic         rd_write;
     rd_data_sel_e rd_data_sel;
     logic         csr_access;

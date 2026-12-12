@@ -2,6 +2,7 @@ module morae_csr_file
   import morae_pkg::*;
 #(
   parameter bit    ExtA,
+  parameter bit    ExtB,
   parameter bit    ExtC,
   parameter xlen_t HartId
 ) (
@@ -35,6 +36,7 @@ module morae_csr_file
   localparam int MCOUNTINHIBIT_CY = 0;
   localparam int MCOUNTINHIBIT_IR = 2;
   localparam int MISA_A           = 0;
+  localparam int MISA_B           = 1;
   localparam int MISA_C           = 2;
   localparam int MISA_I           = 8;
 
@@ -42,7 +44,8 @@ module morae_csr_file
   localparam logic [1:0] MXL_64 = 2'd2;
 
   localparam xlen_t MISA       = {MXL_64, {(XLEN-2){1'b0}}} | (xlen_t'(ExtA) << MISA_A)
-                               | (xlen_t'(ExtC) << MISA_C) | (xlen_t'(1) << MISA_I);
+                               | (xlen_t'(ExtB) << MISA_B) | (xlen_t'(ExtC) << MISA_C)
+                               | (xlen_t'(1) << MISA_I);
   localparam xlen_t MTVEC_MASK = ~xlen_t'(2);
   localparam xlen_t MEPC_MASK  = ExtC ? ~xlen_t'(1) : ~xlen_t'(3);
 

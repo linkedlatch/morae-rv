@@ -6,9 +6,9 @@ c_ebreak ebreak: pc=0000000080000010 inst=9002
 c_fld illegal instruction: pc=0000000080000010 inst=2000
 c_jr_x0 illegal instruction: pc=0000000080000010 inst=8002
 c_ldsp_x0 illegal instruction: pc=0000000080000010 inst=6002
-c_lui_0 illegal instruction: pc=0000000080000010 inst=6081
+c_lui_0 illegal instruction: pc=0000000080000010 inst=6201
 c_lwsp_x0 illegal instruction: pc=0000000080000010 inst=4002
-c_q0_res illegal instruction: pc=0000000080000010 inst=8000
+c_q0_res illegal instruction: pc=0000000080000010 inst=9000
 data_fault data access outside memory: pc=0000000080000014 addr=0000000000001000
 ebreak ebreak: pc=0000000080000010 inst=00100073
 ecall ecall: pc=0000000080000010

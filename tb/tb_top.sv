@@ -4,6 +4,7 @@ module tb_top
   parameter xlen_t MemBase,
   parameter int    MemSizeBytes,
   parameter bit    ExtA,
+  parameter bit    ExtB,
   parameter bit    ExtC,
   parameter bit    ExtZicsr
 );
@@ -50,6 +51,7 @@ module tb_top
     .ResetVector (MemBase),
     .HartId      ('0),
     .ExtA        (ExtA),
+    .ExtB        (ExtB),
     .ExtC        (ExtC),
     .ExtZicsr    (ExtZicsr)
   ) u_core (

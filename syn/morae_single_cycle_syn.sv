@@ -3,6 +3,7 @@ module morae_single_cycle_syn
 #(
   parameter xlen_t ResetVector,
   parameter bit    ExtA,
+  parameter bit    ExtB,
   parameter bit    ExtC,
   parameter bit    ExtZicsr
 ) (
@@ -24,6 +25,7 @@ module morae_single_cycle_syn
     .ResetVector (ResetVector),
     .HartId      ('0),
     .ExtA        (ExtA),
+    .ExtB        (ExtB),
     .ExtC        (ExtC),
     .ExtZicsr    (ExtZicsr)
   ) u_core (
