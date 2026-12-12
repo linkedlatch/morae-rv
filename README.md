@@ -8,7 +8,7 @@ rtl/common/             shared modules (package, RVC expander, decoder, ALU, reg
 rtl/cores/single_cycle/ single-cycle core (RV64IC + Zifencei)
 tb/                     testbench and memory model
 sw/rt/                  C runtime (crt0, console and measurement-region helpers)
-sw/tests/               own tests; negative/ holds failure-path tests
+sw/tests/               own tests; trap/ holds trap tests, negative/ failure-path tests
 sw/bench/               CoreMark, Embench and riscv-tests benchmark ports (sources are submodules in sw/)
 syn/                    synthesis and timing scripts, memory timing model
 scripts/                commit log comparison, measurement suite, plots
@@ -20,13 +20,13 @@ results/                measurement results (CSV)
 - Verilator, a `riscv64-unknown-elf-` toolchain, Spike, Python 3
 - For `synth` and `suite`: Yosys, sv2v, OpenSTA (`sta`)
 
-Clone with `git clone --recursive`, or run `git submodule update --init` after cloning.
+Clone with `git clone --recursive`, or run `git submodule update --init --recursive` after cloning.
 
 ## Usage
 
 ```
 make run   TEST=smoke             # run sw/tests/smoke.S
-make wave  TEST=smoke             # same, writing build/sw/rv64ic/smoke.fst
+make wave  TEST=smoke             # same, writing build/sw/sc_max/smoke.fst
 make cmp   TEST=rv64ui/add        # run one program and compare its commits with Spike
 make tests                        # own tests and riscv-tests, each compared with Spike
 make negative                     # failure-path tests

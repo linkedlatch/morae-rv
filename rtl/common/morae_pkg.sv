@@ -77,8 +77,63 @@ package morae_pkg;
   typedef enum logic [1:0] {
     RD_DATA_ALU,
     RD_DATA_MEM,
-    RD_DATA_PC_SEQ
+    RD_DATA_PC_SEQ,
+    RD_DATA_CSR
   } rd_data_sel_e;
+
+  typedef enum logic [1:0] {
+    CSR_OP_READ,
+    CSR_OP_WRITE,
+    CSR_OP_SET,
+    CSR_OP_CLEAR
+  } csr_op_e;
+
+  typedef enum logic [11:0] {
+    CSR_MSTATUS       = 12'h300,
+    CSR_MISA          = 12'h301,
+    CSR_MIE           = 12'h304,
+    CSR_MTVEC         = 12'h305,
+    CSR_MCOUNTINHIBIT = 12'h320,
+    CSR_MHPMEVENT3    = 12'h323,
+    CSR_MHPMEVENT31   = 12'h33f,
+    CSR_MSCRATCH      = 12'h340,
+    CSR_MEPC          = 12'h341,
+    CSR_MCAUSE        = 12'h342,
+    CSR_MTVAL         = 12'h343,
+    CSR_MIP           = 12'h344,
+    CSR_MCYCLE        = 12'hb00,
+    CSR_MINSTRET      = 12'hb02,
+    CSR_MHPMCOUNTER3  = 12'hb03,
+    CSR_MHPMCOUNTER31 = 12'hb1f,
+    CSR_CYCLE         = 12'hc00,
+    CSR_TIME          = 12'hc01,
+    CSR_INSTRET       = 12'hc02,
+    CSR_HPMCOUNTER3   = 12'hc03,
+    CSR_HPMCOUNTER31  = 12'hc1f,
+    CSR_MVENDORID     = 12'hf11,
+    CSR_MARCHID       = 12'hf12,
+    CSR_MIMPID        = 12'hf13,
+    CSR_MHARTID       = 12'hf14,
+    CSR_MCONFIGPTR    = 12'hf15
+  } csr_addr_e;
+
+  typedef enum logic [3:0] {
+    EXC_CAUSE_INSTR_MISALIGNED   = 4'd0,
+    EXC_CAUSE_INSTR_ACCESS_FAULT = 4'd1,
+    EXC_CAUSE_ILLEGAL_INSTR      = 4'd2,
+    EXC_CAUSE_BREAKPOINT         = 4'd3,
+    EXC_CAUSE_LOAD_MISALIGNED    = 4'd4,
+    EXC_CAUSE_LOAD_ACCESS_FAULT  = 4'd5,
+    EXC_CAUSE_STORE_MISALIGNED   = 4'd6,
+    EXC_CAUSE_STORE_ACCESS_FAULT = 4'd7,
+    EXC_CAUSE_ECALL_M            = 4'd11
+  } exc_cause_e;
+
+  typedef struct packed {
+    logic       valid;
+    exc_cause_e cause;
+    xlen_t      tval;
+  } exc_t;
 
   typedef struct packed {
     reg_addr_t    rs1;
@@ -98,11 +153,18 @@ package morae_pkg;
     logic         mem_unsigned;
     logic         rd_write;
     rd_data_sel_e rd_data_sel;
+    logic         csr_access;
+    csr_op_e      csr_op;
+    csr_addr_e    csr_addr;
+    logic         ecall;
+    logic         ebreak;
+    logic         mret;
     logic         illegal_instr;
   } ctrl_t;
 
   typedef struct packed {
     logic      valid;
+    logic      trap;
     xlen_t     pc_rdata;
     instr_t    insn;
     reg_addr_t rd_addr;
@@ -111,6 +173,9 @@ package morae_pkg;
     strb_t     mem_rmask;
     strb_t     mem_wmask;
     xlen_t     mem_wdata;
+    logic      csr_write;
+    csr_addr_e csr_addr;
+    xlen_t     csr_wdata;
   } rvfi_t;
 
 endpackage

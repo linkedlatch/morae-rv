@@ -1,25 +1,36 @@
 module morae_decoder
   import morae_pkg::*;
-(
+#(
+  parameter bit ExtZicsr
+) (
   input  instr_t instr_i,
   output ctrl_t  ctrl_o
 );
 
-  opcode_e    opcode;
-  logic [2:0] funct3;
-  logic [6:0] funct7;
+  localparam logic [11:0] FUNCT12_ECALL  = 12'h000;
+  localparam logic [11:0] FUNCT12_EBREAK = 12'h001;
+  localparam logic [11:0] FUNCT12_WFI    = 12'h105;
+  localparam logic [11:0] FUNCT12_MRET   = 12'h302;
 
-  assign opcode = opcode_e'(instr_i[6:0]);
-  assign funct3 = instr_i[14:12];
-  assign funct7 = instr_i[31:25];
+  opcode_e     opcode;
+  logic [2:0]  funct3;
+  logic [6:0]  funct7;
+  logic [11:0] funct12;
 
-  xlen_t i_imm, s_imm, b_imm, u_imm, j_imm;
+  assign opcode  = opcode_e'(instr_i[6:0]);
+  assign funct3  = instr_i[14:12];
+  assign funct7  = instr_i[31:25];
+  assign funct12 = instr_i[31:20];
+
+  xlen_t i_imm, s_imm, b_imm, u_imm, j_imm, csr_uimm;
 
   assign i_imm = {{(XLEN-12){instr_i[31]}}, instr_i[31:20]};
   assign s_imm = {{(XLEN-12){instr_i[31]}}, instr_i[31:25], instr_i[11:7]};
   assign b_imm = {{(XLEN-12){instr_i[31]}}, instr_i[7], instr_i[30:25], instr_i[11:8], 1'b0};
   assign u_imm = {{(XLEN-32){instr_i[31]}}, instr_i[31:12], 12'b0};
   assign j_imm = {{(XLEN-20){instr_i[31]}}, instr_i[19:12], instr_i[20], instr_i[30:21], 1'b0};
+
+  assign csr_uimm = {{(XLEN-5){1'b0}}, instr_i[19:15]};
 
   always_comb begin
     ctrl_o              = '0;
@@ -34,6 +45,7 @@ module morae_decoder
     ctrl_o.mem_width    = mem_width_e'(funct3[1:0]);
     ctrl_o.mem_unsigned = funct3[2];
     ctrl_o.rd_data_sel  = RD_DATA_ALU;
+    ctrl_o.csr_addr     = csr_addr_e'(funct12);
 
     unique case (opcode)
       OPCODE_OP: begin
@@ -150,8 +162,48 @@ module morae_decoder
       OPCODE_MISC_MEM: begin
         ctrl_o.illegal_instr = funct3[2:1] != 2'b00;
       end
+      OPCODE_SYSTEM: begin
+        if (funct3 == 3'b000) begin
+          unique case (funct12)
+            FUNCT12_ECALL:  ctrl_o.ecall  = 1'b1;
+            FUNCT12_EBREAK: ctrl_o.ebreak = 1'b1;
+            FUNCT12_WFI:    ;
+            FUNCT12_MRET:   ctrl_o.mret   = 1'b1;
+            default:        ctrl_o.illegal_instr = 1'b1;
+          endcase
+          if (ctrl_o.rs1 != '0 || ctrl_o.rd != '0) ctrl_o.illegal_instr = 1'b1;
+        end else begin
+          ctrl_o.csr_access  = 1'b1;
+          ctrl_o.rd_write    = 1'b1;
+          ctrl_o.rd_data_sel = RD_DATA_CSR;
+          ctrl_o.imm         = '0;
+          unique case (funct3)
+            3'b001: ctrl_o.csr_op = CSR_OP_WRITE;
+            3'b010: ctrl_o.csr_op = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_SET;
+            3'b011: ctrl_o.csr_op = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_CLEAR;
+            3'b101: begin
+              ctrl_o.csr_op    = CSR_OP_WRITE;
+              ctrl_o.alu_a_sel = ALU_A_ZERO;
+              ctrl_o.imm       = csr_uimm;
+            end
+            3'b110: begin
+              ctrl_o.csr_op    = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_SET;
+              ctrl_o.alu_a_sel = ALU_A_ZERO;
+              ctrl_o.imm       = csr_uimm;
+            end
+            3'b111: begin
+              ctrl_o.csr_op    = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_CLEAR;
+              ctrl_o.alu_a_sel = ALU_A_ZERO;
+              ctrl_o.imm       = csr_uimm;
+            end
+            default: ctrl_o.illegal_instr = 1'b1;
+          endcase
+        end
+      end
       default: ctrl_o.illegal_instr = 1'b1;
     endcase
+
+    if (!ExtZicsr && (ctrl_o.csr_access || ctrl_o.mret)) ctrl_o.illegal_instr = 1'b1;
   end
 
 endmodule

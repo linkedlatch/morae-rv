@@ -20,4 +20,5 @@ misc_mem_bad illegal instruction: pc=0000000080000010 inst=0000300f
 mul illegal instruction: pc=0000000080000010 inst=02208033
 slliw_bad illegal instruction: pc=0000000080000010 inst=0200909b
 timeout TIMEOUT after 50 cycles (pc=0000000080000010)
+trap_no_handler trap at trap handler entry: pc=0000000000000000
 zero illegal instruction: pc=0000000080000010 inst=0000
