@@ -3,12 +3,14 @@ module morae_alu
 #(
   parameter bit ExtB
 ) (
-  input  xlen_t   operand_a_i,
-  input  xlen_t   operand_b_i,
-  input  alu_op_e op_i,
-  input  logic    word_i,
-  input  logic    uw_i,
-  output xlen_t   result_o
+  input  xlen_t        operand_a_i,
+  input  xlen_t        operand_b_i,
+  input  alu_op_e      op_i,
+  input  logic         word_i,
+  input  logic         uw_i,
+  input  branch_cond_e branch_cond_i,
+  output xlen_t        result_o,
+  output logic         branch_taken_o
 );
 
   localparam int SHAMT_W = $clog2(XLEN);
@@ -19,7 +21,7 @@ module morae_alu
 
   xlen_t              operand_a_ext, adder_operand_a, operand_b_addend, sum, shift_in, shift_out;
   xlen_t              bitmanip_result, res;
-  logic               sub, carry, lt, ltu;
+  logic               sub, carry, eq, lt, ltu;
   logic [SHAMT_W-1:0] shamt;
 
   always_comb begin
@@ -48,9 +50,22 @@ module morae_alu
                          || (ExtB && op_i inside {ALU_MAX, ALU_MAXU, ALU_MIN, ALU_MINU});
   assign operand_b_addend = sub ? ~operand_b_i : operand_b_i;
   assign {carry, sum}     = {1'b0, adder_operand_a} + {1'b0, operand_b_addend} + (XLEN+1)'(sub);
+  assign eq               = sum == '0;
   assign ltu              = !carry;
   assign lt               = (operand_a_ext[XLEN-1] == operand_b_i[XLEN-1])
                           ? sum[XLEN-1] : operand_a_ext[XLEN-1];
+
+  always_comb begin
+    unique case (branch_cond_i)
+      BRANCH_EQ:  branch_taken_o = eq;
+      BRANCH_NE:  branch_taken_o = !eq;
+      BRANCH_LT:  branch_taken_o = lt;
+      BRANCH_GE:  branch_taken_o = !lt;
+      BRANCH_LTU: branch_taken_o = ltu;
+      BRANCH_GEU: branch_taken_o = !ltu;
+      default:    branch_taken_o = 1'b0;
+    endcase
+  end
 
   assign shift_in  = (op_i == ALU_SLL) ? reverse(operand_a_ext) : operand_a_ext;
   assign shift_out = xlen_t'($signed({op_i == ALU_SRA && operand_a_ext[XLEN-1], shift_in})

@@ -188,6 +188,7 @@ package morae_pkg;
     branch_cond_e branch_cond;
     logic         branch;
     logic         jump;
+    logic         jalr;
     logic         mem_read;
     logic         mem_write;
     mem_width_e   mem_width;

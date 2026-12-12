@@ -259,19 +259,20 @@ module morae_decoder
       end
       OPCODE_BRANCH: begin
         ctrl_o.imm           = b_imm;
-        ctrl_o.alu_a_sel     = ALU_A_PC;
+        ctrl_o.alu_b_sel     = ALU_B_RS2;
+        ctrl_o.alu_op        = ALU_SUB;
         ctrl_o.branch        = 1'b1;
         ctrl_o.illegal_instr = funct3[2:1] == 2'b01;
       end
       OPCODE_JAL: begin
         ctrl_o.imm         = j_imm;
-        ctrl_o.alu_a_sel   = ALU_A_PC;
         ctrl_o.jump        = 1'b1;
         ctrl_o.rd_write    = 1'b1;
         ctrl_o.rd_data_sel = RD_DATA_PC_SEQ;
       end
       OPCODE_JALR: begin
         ctrl_o.jump          = 1'b1;
+        ctrl_o.jalr          = 1'b1;
         ctrl_o.rd_write      = 1'b1;
         ctrl_o.rd_data_sel   = RD_DATA_PC_SEQ;
         ctrl_o.illegal_instr = funct3 != 3'b000;

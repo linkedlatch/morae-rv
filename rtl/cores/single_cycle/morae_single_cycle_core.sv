@@ -112,22 +112,24 @@ module morae_single_cycle_core
   morae_alu #(
     .ExtB (ExtB)
   ) u_alu (
-    .operand_a_i (alu_operand_a),
-    .operand_b_i (alu_operand_b),
-    .op_i        (ctrl.alu_op),
-    .word_i      (ctrl.alu_word),
-    .uw_i        (ctrl.alu_uw),
-    .result_o    (alu_result)
+    .operand_a_i    (alu_operand_a),
+    .operand_b_i    (alu_operand_b),
+    .op_i           (ctrl.alu_op),
+    .word_i         (ctrl.alu_word),
+    .uw_i           (ctrl.alu_uw),
+    .branch_cond_i  (ctrl.branch_cond),
+    .result_o       (alu_result),
+    .branch_taken_o (branch_taken)
   );
 
-  morae_branch_unit u_branch_unit (
-    .operand_a_i (rs1_data),
-    .operand_b_i (rs2_data),
-    .cond_i      (ctrl.branch_cond),
-    .taken_o     (branch_taken)
+  morae_branch_target u_branch_target (
+    .pc_i       (pc_q),
+    .rs1_data_i (rs1_data),
+    .imm_i      (ctrl.imm),
+    .jalr_i     (ctrl.jalr),
+    .target_o   (pc_target)
   );
 
-  assign pc_target       = {alu_result[XLEN-1:1], 1'b0};
   assign pc_target_taken = ctrl.jump || (ctrl.branch && branch_taken);
 
   always_comb begin
