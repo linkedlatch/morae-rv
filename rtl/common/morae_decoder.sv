@@ -279,7 +279,7 @@ module morae_decoder
       end
       OPCODE_MISC_MEM: begin
         unique case (funct3)
-          3'b000, 3'b001: ;
+          3'b000: ;
           3'b010: begin
             ctrl_o.cbo = 1'b1;
             ctrl_o.imm = '0;

@@ -23,7 +23,7 @@ VARIANT        := $(CONFIG)$(VARIANT_SUFFIX)
 if_ext = $(if $(filter $(1),$(EXTS)),$(2),$(3))
 
 ISA        := rv64i$(call if_ext,A,a)$(call if_ext,C,c)$(call if_ext,Zicsr,_zicsr_zicntr_zihpm)$\
-              _zifencei_zihintntl_zihintpause_zimop_zicbom_zicbop$(call if_ext,A,_zawrs)$\
+              _zihintntl_zihintpause_zimop_zicbom_zicbop$(call if_ext,A,_zawrs)$\
               $(call if_ext,B,_zba_zbb_zbs_zicond)$(call if_ext,C,_zcb_zcmop)
 EXT_PARAMS := ExtA=$(call if_ext,A,1,0) ExtB=$(call if_ext,B,1,0) ExtC=$(call if_ext,C,1,0) \
               ExtZicsr=$(call if_ext,Zicsr,1,0)
@@ -68,16 +68,16 @@ NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 RVT_DIR      := sw/riscv-tests/isa
 RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc) $(call if_ext,A,rv64ua) \
                 $(call if_ext,B,rv64uzba rv64uzbb rv64uzbs rv64uzicond) $(call if_ext,Zicsr,rv64mi)
-RVT_SKIP     := rv64ui/ma_data rv64mi/breakpoint rv64mi/pmpaddr rv64mi/ma_fetch
+RVT_SKIP     := rv64ui/ma_data rv64ui/fence_i rv64mi/breakpoint rv64mi/pmpaddr rv64mi/ma_fetch
 RVT_TESTS    := $(filter-out $(RVT_SKIP),$(foreach s,$(RVT_SUITES),$(patsubst $(RVT_DIR)/%.S,%,$(wildcard $(RVT_DIR)/$(s)/*.S))))
-MARCH_rv64ui := rv64i_zifencei
+MARCH_rv64ui := rv64i
 MARCH_rv64uc := rv64ic
 MARCH_rv64ua := rv64ia
 MARCH_rv64uzba    := rv64i_zba
 MARCH_rv64uzbb    := rv64i_zbb
 MARCH_rv64uzbs    := rv64i_zbs
 MARCH_rv64uzicond := rv64i_zicond
-MARCH_rv64mi := rv64i_zicsr_zicntr_zifencei
+MARCH_rv64mi := rv64i_zicsr_zicntr
 ENV_DIR      := sw/env
 ENV_DIR_P    := sw/riscv-tests/env/p
 ENV_rv64mi   := $(ENV_DIR_P)
