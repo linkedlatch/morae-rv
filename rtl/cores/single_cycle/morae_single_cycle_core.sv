@@ -42,6 +42,7 @@ module morae_single_cycle_core
   xlen_t  rs1_data, rs2_data, rd_data;
   xlen_t  alu_operand_a, alu_operand_b, alu_result;
   xlen_t  load_data, store_data;
+  logic   load_re;
   strb_t  store_strb;
   logic   sc_success;
   logic   branch_taken, pc_target_taken;
@@ -154,12 +155,13 @@ module morae_single_cycle_core
     .mem_rmask_o        (mem_rmask),
 `endif
     .dmem_addr_o,
-    .dmem_re_o,
+    .dmem_re_o          (load_re),
     .dmem_wdata_o,
     .dmem_wstrb_o       (store_strb),
     .dmem_rdata_i
   );
 
+  assign dmem_re_o    = load_re && !trap;
   assign dmem_wstrb_o = (trap || (ctrl.sc && !sc_success)) ? '0 : store_strb;
 
   if (ExtA) begin : gen_amo
