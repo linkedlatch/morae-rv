@@ -4,7 +4,7 @@ CONFIG  ?= sc_max
 DISABLE ?=
 
 # Extension groups in each configuration. DISABLE turns groups off for experiments.
-EXTS_sc_max := C
+EXTS_sc_max := A B C Zicsr
 
 ifeq ($(EXTS_$(CONFIG)),)
 $(error unknown CONFIG '$(CONFIG)')
@@ -22,8 +22,11 @@ VARIANT        := $(CONFIG)$(VARIANT_SUFFIX)
 # $(1): extension group, $(2): value when on, $(3): value when off
 if_ext = $(if $(filter $(1),$(EXTS)),$(2),$(3))
 
-ISA        := rv64i$(call if_ext,C,c)
-EXT_PARAMS := ExtC=$(call if_ext,C,1,0)
+ISA        := rv64i$(call if_ext,A,a)$(call if_ext,C,c)$(call if_ext,Zicsr,_zicsr_zicntr_zihpm)$\
+              _zihintntl_zihintpause_zimop_zicbom_zicbop$(call if_ext,A,_zawrs)$\
+              $(call if_ext,B,_zba_zbb_zbs_zicond)$(call if_ext,C,_zcb_zcmop)
+EXT_PARAMS := ExtA=$(call if_ext,A,1,0) ExtB=$(call if_ext,B,1,0) ExtC=$(call if_ext,C,1,0) \
+              ExtZicsr=$(call if_ext,Zicsr,1,0)
 
 RISCV_PREFIX ?= riscv64-unknown-elf-
 CC      := $(RISCV_PREFIX)gcc
@@ -33,11 +36,11 @@ OBJDUMP := $(RISCV_PREFIX)objdump
 
 MEM_BASE := 0x80000000
 MEM_SIZE := 0x100000
-MARCH    := rv64i
+MARCH    := rv64i_zicsr
 MABI     := lp64
 
 BUILD  := build
-SW_DIR := $(BUILD)/sw/$(ISA)
+SW_DIR := $(BUILD)/sw/$(VARIANT)
 PKG    := rtl/common/morae_pkg.sv
 RTL    := $(PKG) $(filter-out $(PKG),$(wildcard rtl/common/*.sv)) $(wildcard rtl/cores/$(CORE)/*.sv)
 TB     := tb/morae_mem.sv tb/tb_top.sv
@@ -55,20 +58,41 @@ ELF := $(SW_DIR)/$(TEST).elf
 HEX := $(SW_DIR)/$(TEST).hex
 
 NEG_DIR   := sw/tests/negative
-NEG_SKIP  := $(call if_ext,C,jump_misaligned,c_%)
-NEG_TESTS := $(filter-out $(NEG_SKIP),$(basename $(notdir $(wildcard $(NEG_DIR)/*.S))))
+NEG_ALL   := $(basename $(notdir $(wildcard $(NEG_DIR)/*.S)))
+NEG_TRAP  := $(filter-out fail timeout trap_%,$(NEG_ALL))
+NEG_SKIP  := $(call if_ext,C,jump_misaligned,c_%) $(call if_ext,Zicsr,$(NEG_TRAP),trap_%)
+NEG_TESTS := $(filter-out $(NEG_SKIP),$(NEG_ALL))
 NEG_ELFS  := $(NEG_TESTS:%=$(SW_DIR)/negative/%.elf)
 NEG_HEXES := $(NEG_ELFS:.elf=.hex)
 
 RVT_DIR      := sw/riscv-tests/isa
-RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc)
-RVT_SKIP     := rv64ui/ma_data
+RVT_SUITES   ?= rv64ui $(call if_ext,C,rv64uc) $(call if_ext,A,rv64ua) \
+                $(call if_ext,B,rv64uzba rv64uzbb rv64uzbs rv64uzicond) $(call if_ext,Zicsr,rv64mi)
+RVT_SKIP     := rv64ui/ma_data rv64ui/fence_i rv64mi/breakpoint rv64mi/pmpaddr rv64mi/ma_fetch
 RVT_TESTS    := $(filter-out $(RVT_SKIP),$(foreach s,$(RVT_SUITES),$(patsubst $(RVT_DIR)/%.S,%,$(wildcard $(RVT_DIR)/$(s)/*.S))))
-MARCH_rv64ui := rv64i_zifencei
+MARCH_rv64ui := rv64i
 MARCH_rv64uc := rv64ic
+MARCH_rv64ua := rv64ia
+MARCH_rv64uzba    := rv64i_zba
+MARCH_rv64uzbb    := rv64i_zbb
+MARCH_rv64uzbs    := rv64i_zbs
+MARCH_rv64uzicond := rv64i_zicond
+MARCH_rv64mi := rv64i_zicsr_zicntr
+ENV_DIR      := sw/env
+ENV_DIR_P    := sw/riscv-tests/env/p
+ENV_rv64mi   := $(ENV_DIR_P)
+
+TRAP_DIR   := sw/tests/trap
+TRAP_SKIP  := $(call if_ext,C,trap/jump_misaligned,trap/illegal_compressed) $(call if_ext,A,,trap/atomic)
+TRAP_TESTS := $(call if_ext,Zicsr,$(filter-out $(TRAP_SKIP),$(patsubst sw/tests/%.S,%,$(wildcard $(TRAP_DIR)/*.S))))
+
+EXT_DIR    := sw/tests/ext
+EXT_SKIP   := $(call if_ext,C,,ext/zcb)
+EXT_TESTS  := $(filter-out $(EXT_SKIP),$(patsubst sw/tests/%.S,%,$(wildcard $(EXT_DIR)/*.S)))
 
 OWN_SKIP   := $(call if_ext,C,,compressed)
-TESTS      := $(filter-out $(OWN_SKIP),$(basename $(notdir $(wildcard sw/tests/*.S)))) $(RVT_TESTS)
+TESTS      := $(filter-out $(OWN_SKIP),$(basename $(notdir $(wildcard sw/tests/*.S)))) \
+              $(EXT_TESTS) $(TRAP_TESTS) $(RVT_TESTS)
 TEST_ELFS  := $(TESTS:%=$(SW_DIR)/%.elf)
 TEST_HEXES := $(TEST_ELFS:.elf=.hex)
 
@@ -103,7 +127,8 @@ isa_check = $(OBJDUMP) -d $(1) | awk -F'\t' 'NF >= 3 { split($$2, e, " "); split
 		$(call if_ext,C,,|| length(e[1]) == 4)) { print; bad = 1 } } END { exit bad }'
 
 SPIKE      ?= spike
-SPIKE_ISA  := $(ISA)_zifencei
+SPIKE_ISA  := $(ISA)
+SPIKE_ARGS := --isa=$(SPIKE_ISA) --priv=m --pmpregions=0 --triggers=0 -m$(MEM_BASE):$(MEM_SIZE)
 MAX_CYCLES ?= 100000000
 
 STA        ?= sta
@@ -123,7 +148,7 @@ syms = $$($(NM) $(1) | awk '$$3 ~ /^(tohost|console|roi)$$/ { printf "+%s=%s ", 
 sim   = $(SIM) +hex=$(1).hex $(call syms,$(1).elf) +max_cycles=$(MAX_CYCLES)
 check = rm -f $(1).commit.log $(1).spike.log; mkfifo $(1).commit.log $(1).spike.log; \
 	$(call sim,$(1)) +commitlog=$(1).commit.log </dev/null >$(1).sim.log 2>&1 & sim_pid=$$!; \
-	$(SPIKE) --isa=$(SPIKE_ISA) -m$(MEM_BASE):$(MEM_SIZE) --log-commits --log=$(1).spike.log $(1).elf >/dev/null 2>&1 & spike_pid=$$!; \
+	$(SPIKE) $(SPIKE_ARGS) --log-commits --log=$(1).spike.log $(1).elf >/dev/null 2>&1 & spike_pid=$$!; \
 	python3 scripts/cmp_commit.py $(1).commit.log $(1).spike.log; cmp_rc=$$?; \
 	wait $$sim_pid; sim_rc=$$?; kill $$spike_pid 2>/dev/null; rm -f $(1).commit.log $(1).spike.log; \
 	cat $(1).sim.log; [ $$cmp_rc = 0 ] && [ $$sim_rc = 0 ]
@@ -195,7 +220,7 @@ $(SIM): $(RTL) $(TB) Makefile
 lint:
 	verilator --lint-only -Wall --timing +define+RVFI $(MEM_PARAMS) $(EXT_PARAMS:%=-G%) \
 		--top-module tb_top $(RTL) $(TB)
-	verilator --lint-only -Wall -GResetVector="64'h$(MEM_BASE:0x%=%)" $(EXT_PARAMS:%=-G%) \
+	verilator --lint-only -Wall -GResetVector="64'h$(MEM_BASE:0x%=%)" -GHartId="64'h0" $(EXT_PARAMS:%=-G%) \
 		--top-module morae_$(CORE)_core $(RTL)
 
 synth: $(SYN_DIR)/timing.json
@@ -219,16 +244,30 @@ $(SYN_DIR)/timing.json: $(SYN_DIR)/netlist.v syn/sta.tcl
 
 $(NEG_ELFS): $(NEG_DIR)/common.h
 
+$(SW_DIR)/trap/%.elf: $(TRAP_DIR)/%.S $(TRAP_DIR)/trap_test.h $(ENV_DIR_P)/riscv_test.h sw/link.ld Makefile
+	mkdir -p $(dir $@)
+	$(CC) -march=$(MARCH_rv64mi) -mabi=$(MABI) -mcmodel=medany -nostdlib \
+		-I $(ENV_DIR_P) -I $(RVT_DIR)/macros/scalar \
+		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
+		-Wl,--no-warn-rwx-segments -o $@ $<
+
+$(SW_DIR)/ext/%.elf: $(EXT_DIR)/%.S $(ENV_DIR)/riscv_test.h sw/link.ld Makefile
+	mkdir -p $(dir $@)
+	$(CC) -march=$(ISA) -mabi=$(MABI) -mcmodel=medany -nostdlib \
+		-I $(ENV_DIR) -I $(RVT_DIR)/macros/scalar \
+		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
+		-Wl,--no-warn-rwx-segments -o $@ $<
+
 $(SW_DIR)/%.elf: sw/tests/%.S sw/link.ld Makefile
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
 
-$(SW_DIR)/rv64%.elf: $(RVT_DIR)/rv64%.S sw/env/riscv_test.h sw/link.ld Makefile
+$(SW_DIR)/rv64%.elf: $(RVT_DIR)/rv64%.S $(ENV_DIR)/riscv_test.h $(ENV_DIR_P)/riscv_test.h sw/link.ld Makefile
 	mkdir -p $(dir $@)
 	$(CC) -march=$(MARCH_$(patsubst %/,%,$(dir rv64$*))) -mabi=$(MABI) -mcmodel=medany -nostdlib \
-		-I sw/env -I $(RVT_DIR)/macros/scalar \
+		-I $(or $(ENV_$(patsubst %/,%,$(dir rv64$*))),$(ENV_DIR)) -I $(RVT_DIR)/macros/scalar \
 		-T sw/link.ld -Wl,--defsym=MEM_BASE=$(MEM_BASE),--defsym=MEM_SIZE=$(MEM_SIZE) \
 		-Wl,--no-warn-rwx-segments -o $@ $<
 

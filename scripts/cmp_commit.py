@@ -5,6 +5,15 @@ from collections import deque
 
 LINE = re.compile(r"core\s+\d+:\s+\d+\s+0x([0-9a-f]+)\s+\(0x([0-9a-f]+)\)(.*)")
 CONTEXT = 5
+OPCODE_SYSTEM = 0x73
+UNCOMPARED_CSRS = range(0xB00, 0xB20), range(0xC00, 0xC20), range(0xF11, 0xF14)
+
+
+def accesses_uncompared_csr(insn):
+    csr = insn >> 20
+    funct3 = (insn >> 12) & 7
+    return ((insn & 0x7F) == OPCODE_SYSTEM and funct3 not in (0, 4)
+            and any(csr in r for r in UNCOMPARED_CSRS))
 
 
 def records(path):
@@ -12,7 +21,11 @@ def records(path):
         for line in f:
             m = LINE.match(line)
             if m:
-                yield (int(m[1], 16), int(m[2], 16), tuple(m[3].split()))
+                insn = int(m[2], 16)
+                rest = m[3].split()
+                if accesses_uncompared_csr(insn):
+                    rest = [t for t in rest if not t.startswith("0x")]
+                yield (int(m[1], 16), insn, tuple(rest))
 
 
 def fmt(rec):
