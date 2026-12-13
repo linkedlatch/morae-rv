@@ -103,6 +103,7 @@ module morae_single_cycle_core
       ALU_A_RS1:  alu_operand_a = rs1_data;
       ALU_A_PC:   alu_operand_a = pc_q;
       ALU_A_ZERO: alu_operand_a = '0;
+      ALU_A_IMM:  alu_operand_a = ctrl.imm;
       default:    alu_operand_a = '0;
     endcase
   end
@@ -243,7 +244,7 @@ module morae_single_cycle_core
       .csr_access_i     (ctrl.csr_access),
       .csr_op_i         (ctrl.csr_op),
       .csr_addr_i       (ctrl.csr_addr),
-      .csr_operand_i    (alu_result),
+      .csr_operand_i    (alu_operand_a),
       .csr_rdata_o      (csr_rdata),
       .csr_illegal_o    (csr_illegal),
 `ifdef RVFI

@@ -319,24 +319,23 @@ module morae_decoder
           ctrl_o.csr_access  = 1'b1;
           ctrl_o.rd_write    = 1'b1;
           ctrl_o.rd_data_sel = RD_DATA_CSR;
-          ctrl_o.imm         = '0;
           unique case (funct3)
             3'b001: ctrl_o.csr_op = CSR_OP_WRITE;
             3'b010: ctrl_o.csr_op = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_SET;
             3'b011: ctrl_o.csr_op = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_CLEAR;
             3'b101: begin
               ctrl_o.csr_op    = CSR_OP_WRITE;
-              ctrl_o.alu_a_sel = ALU_A_ZERO;
+              ctrl_o.alu_a_sel = ALU_A_IMM;
               ctrl_o.imm       = csr_uimm;
             end
             3'b110: begin
               ctrl_o.csr_op    = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_SET;
-              ctrl_o.alu_a_sel = ALU_A_ZERO;
+              ctrl_o.alu_a_sel = ALU_A_IMM;
               ctrl_o.imm       = csr_uimm;
             end
             3'b111: begin
               ctrl_o.csr_op    = (ctrl_o.rs1 == '0) ? CSR_OP_READ : CSR_OP_CLEAR;
-              ctrl_o.alu_a_sel = ALU_A_ZERO;
+              ctrl_o.alu_a_sel = ALU_A_IMM;
               ctrl_o.imm       = csr_uimm;
             end
             default: ;

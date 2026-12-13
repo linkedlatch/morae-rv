@@ -38,7 +38,8 @@ package morae_pkg;
   typedef enum logic [1:0] {
     ALU_A_RS1,
     ALU_A_PC,
-    ALU_A_ZERO
+    ALU_A_ZERO,
+    ALU_A_IMM
   } alu_a_sel_e;
 
   typedef enum logic {
